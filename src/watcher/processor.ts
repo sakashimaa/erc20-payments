@@ -41,10 +41,25 @@ export const tickChain = async (
 ) => {
   const latestBlock = await runtime.client.getBlockNumber();
 
-  await scanChainLogs(chainId, runtime, latestBlock, deps, signal);
+  const errors: unknown[] = [];
+
+  try {
+    await scanChainLogs(chainId, runtime, latestBlock, deps, signal);
+  } catch (e) {
+    errors.push(new Error("scan failed", { cause: e }));
+  }
+
   if (signal?.aborted) return;
 
-  await confirmChainTransfers(chainId, runtime, latestBlock, deps);
+  try {
+    await confirmChainTransfers(chainId, runtime, latestBlock, deps);
+  } catch (e) {
+    errors.push(new Error("confirm failed", { cause: e }));
+  }
+
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1)
+    throw new AggregateError(errors, "scan and confirm failed");
 };
 
 const confirmChainTransfers = async (

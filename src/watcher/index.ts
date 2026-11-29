@@ -18,13 +18,17 @@ const runChainLoop = async (
     try {
       await tickChain(chainId, runtime, deps, signal);
     } catch (e) {
-      logger.error(
-        {
-          chainId,
-          reason: e instanceof BaseError ? e.shortMessage : String(e),
-        },
-        "chain poll tick failed",
-      );
+      const errs = e instanceof AggregateError ? e.errors : [e];
+      for (const err of errs) {
+        logger.error(
+          {
+            chainId,
+            reason: err instanceof BaseError ? err.shortMessage : String(err),
+            err,
+          },
+          "chain poll tick failed",
+        );
+      }
     }
 
     await sleep(runtime.config.pollIntervalMs, signal);
