@@ -2,7 +2,7 @@ import { parseAbiItem, type Log } from "viem";
 import type { DB } from "../db";
 import type { ChainRuntime } from "./config";
 import {
-  getPendingInvoicesOnChain,
+  getWatchedInvoicesOnChain,
   obtainStartBlock,
   setCursor,
 } from "./utils";
@@ -181,7 +181,7 @@ const scanChainLogs = async (
   );
   if (fromBlock > latestBlock) return;
 
-  const pendingInvoices = await getPendingInvoicesOnChain(deps, chainId);
+  const pendingInvoices = await getWatchedInvoicesOnChain(deps, chainId);
   if (pendingInvoices.length === 0) {
     await setCursor({ chainId, lastProcessedBlock: latestBlock }, deps.db);
     return;

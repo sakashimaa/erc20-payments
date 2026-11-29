@@ -1,8 +1,9 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { chainCursors, invoices, type InsertCursor } from "../db/schema";
 import type { DB, Tx } from "../db";
-import { parseRpcUrls } from "../config/watcher-env";
 import type { WatcherDeps } from "./processor";
+
+const LATE_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const setCursor = async (data: InsertCursor, executor: DB | Tx) => {
   const [inserted] = await executor
@@ -57,7 +58,7 @@ export const obtainStartBlock = async (
   return from > 0n ? from : 0n;
 };
 
-export const getPendingInvoicesOnChain = async (
+export const getWatchedInvoicesOnChain = async (
   { db }: WatcherDeps,
   chainId: number,
 ) =>
@@ -67,22 +68,34 @@ export const getPendingInvoicesOnChain = async (
     .where(
       and(
         eq(invoices.chainId, chainId),
-        inArray(invoices.status, ["detected", "pending", "underpaid"]),
+        or(
+          inArray(invoices.status, ["pending", "detected", "underpaid"]),
+          and(
+            inArray(invoices.status, ["paid", "overpaid"]),
+            gt(invoices.paidAt, new Date(Date.now() - LATE_PAYMENT_WINDOW_MS)),
+          ),
+        ),
       ),
     );
 
-export const preflight = async ({ runtimes }: WatcherDeps) => {
+export const preflight = async ({
+  runtimes,
+  supportedChainIds,
+}: WatcherDeps) => {
   if (runtimes.size === 0) throw new Error("no chains configured");
 
-  const fromEnv = parseRpcUrls(process.env);
-  const missingInRuntimes = [...fromEnv.keys()].filter(
-    (id) => !runtimes.has(id),
-  );
-  const missingInEnv = [...runtimes.keys()].filter((id) => !fromEnv.has(id));
-
-  if (missingInRuntimes.length > 0 || missingInEnv.length > 0)
+  const missingRpc = [...supportedChainIds].filter((id) => !runtimes.has(id));
+  if (missingRpc.length > 0)
     throw new Error(
-      `RPC/Runtime mismatch. Missing in env: ${missingInEnv.join(", ")}. Missing in runtimes: ${missingInRuntimes.join(", ")}`,
+      `missing RPC_URL_<id> for supported chains: ${missingRpc.join(", ")}`,
+    );
+
+  const extraRpc = [...runtimes.keys()].filter(
+    (id) => !supportedChainIds.has(id),
+  );
+  if (extraRpc.length > 0)
+    throw new Error(
+      `RPC configured for unsupported chains: ${extraRpc.join(", ")}`,
     );
 
   await Promise.all(
