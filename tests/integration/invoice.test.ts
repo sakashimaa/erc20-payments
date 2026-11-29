@@ -1,21 +1,16 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { createApp, type AppDeps } from "../../src/api/app";
+import { createApp } from "../../src/api/app";
 import { createDeps } from "../helpers/deps";
 import { post } from "../helpers/api";
 import {
   CreateMerchantResponse,
   RotateMerchantResponse,
 } from "../schemas/merchant";
-import {
-  validMerchantBody,
-  type CreateMerchantBody,
-} from "../helpers/merchant";
+import { createMerchant, validMerchantBody } from "../helpers/merchant";
 import { truncateAll } from "../helpers/db";
-import { validInvoice, type CreateInvoiceBody } from "../helpers/invoice";
+import { createInvoice, validInvoice } from "../helpers/invoice";
 import { HttpErrorResponseSchema } from "../schemas/error";
-import type { Hono } from "hono";
 import { maxUint256 } from "viem";
-import { CreateInvoiceResponse } from "../schemas/invoice";
 import { invoices, merchants } from "../../src/db/schema";
 import { asc, desc, eq } from "drizzle-orm";
 import { xpubFromMnemonic } from "../../src/lib/hd";
@@ -34,41 +29,6 @@ const invalidTokenResponse = {
 
 const USDT_TOKEN = "0xdAC17F958D2ee523a2206206994597C13D831ec7";
 const INVOICE_TTL = 60 * 1000 * 60;
-
-const createMerchant = async (
-  app: Hono,
-  { adminToken }: AppDeps,
-  overrides?: Partial<CreateMerchantBody>,
-) => {
-  const res = await post(
-    app,
-    "/api/merchants",
-    {
-      ...validMerchantBody(overrides),
-    },
-    adminToken,
-  );
-
-  return CreateMerchantResponse.parse(await res.json());
-};
-
-const createInvoice = async (
-  app: Hono,
-  apiKey: string,
-  deps: AppDeps,
-  overrides?: Partial<CreateInvoiceBody>,
-) => {
-  const res = await post(
-    app,
-    "/api/invoices",
-    {
-      ...validInvoice(deps, overrides),
-    },
-    apiKey,
-  );
-
-  return CreateInvoiceResponse.parse(await res.json());
-};
 
 describe("POST /invoices", () => {
   test("409 for duplicate merchantOrderId", async () => {

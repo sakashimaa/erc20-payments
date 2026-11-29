@@ -1,4 +1,7 @@
+import type { Hono } from "hono";
 import type { AppDeps } from "../../src/api/app";
+import { post } from "./api";
+import { CreateInvoiceResponse } from "../schemas/invoice";
 
 export interface CreateInvoiceBody {
   merchantOrderId: string;
@@ -21,4 +24,22 @@ export const validInvoice = (
     amount: "1000000",
     ...overrides,
   };
+};
+
+export const createInvoice = async (
+  app: Hono,
+  apiKey: string,
+  deps: AppDeps,
+  overrides?: Partial<CreateInvoiceBody>,
+) => {
+  const res = await post(
+    app,
+    "/api/invoices",
+    {
+      ...validInvoice(deps, overrides),
+    },
+    apiKey,
+  );
+
+  return CreateInvoiceResponse.parse(await res.json());
 };

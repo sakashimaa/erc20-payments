@@ -7,6 +7,8 @@ import {
   importHmacKey,
 } from "../../src/lib/crypto";
 import { logger } from "../../src/lib/logger";
+import type { WatcherDeps } from "../../src/watcher/processor";
+import { runtime } from "../fixtures/watcher";
 
 const key = (fill: number) => Buffer.alloc(32, fill).toString("base64");
 
@@ -27,3 +29,16 @@ export const createDeps = (overrides: Partial<AppDeps> = {}): AppDeps => ({
   supportedChainIds,
   ...overrides,
 });
+
+export const createWatcherDeps = (
+  overrides: Partial<WatcherDeps> = {},
+): WatcherDeps => {
+  const runtimes = new Map([[31337, runtime]]);
+
+  return {
+    db,
+    runtimes,
+    supportedChainIds,
+    ...overrides,
+  };
+};
