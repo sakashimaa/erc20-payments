@@ -1,9 +1,25 @@
-import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { chainCursors, invoices, type InsertCursor } from "../db/schema";
 import type { DB, Tx } from "../db";
 import type { WatcherDeps } from "./processor";
 
 const LATE_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const EXPIRY_GRASE_MS = 30 * 60 * 1000;
+
+export const expireInvoices = async ({ db }: WatcherDeps) => {
+  const expires = await db
+    .update(invoices)
+    .set({ status: "expired" })
+    .where(
+      and(
+        eq(invoices.status, "pending"),
+        lt(invoices.expiresAt, new Date(Date.now() - EXPIRY_GRASE_MS)),
+      ),
+    )
+    .returning({ id: invoices.id });
+
+  return expires.length;
+};
 
 export const setCursor = async (data: InsertCursor, executor: DB | Tx) => {
   const [inserted] = await executor

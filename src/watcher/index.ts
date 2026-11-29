@@ -2,9 +2,11 @@ import { BaseError } from "viem";
 import { logger } from "../lib/logger";
 import { db, queryClient } from "../db";
 import { env, parseRpcUrls } from "../config/watcher-env";
-import { preflight, sleep } from "./utils";
+import { expireInvoices, preflight, sleep } from "./utils";
 import { createChainRuntimes, type ChainRuntime } from "./config";
 import { tickChain, type WatcherDeps } from "./processor";
+
+const EXPIRY_INTERVAL_MS = 60_000; /* loops run each minute */
 
 const runChainLoop = async (
   chainId: number,
@@ -29,6 +31,19 @@ const runChainLoop = async (
   }
 };
 
+const runExpiryLoop = async (deps: WatcherDeps, signal: AbortSignal) => {
+  while (!signal.aborted) {
+    try {
+      const count = await expireInvoices(deps);
+      if (count > 0) logger.info({ count }, "invoices expired");
+    } catch (e) {
+      logger.error({ err: e }, "expiry tick fail");
+    }
+
+    await sleep(EXPIRY_INTERVAL_MS, signal);
+  }
+};
+
 const run = async (signal: AbortSignal) => {
   const rpcByChainId = parseRpcUrls(process.env);
   const runtimes = createChainRuntimes(rpcByChainId);
@@ -41,11 +56,12 @@ const run = async (signal: AbortSignal) => {
 
   await preflight(deps);
 
-  await Promise.all(
-    Array.from(runtimes.entries()).map(([chainId, runtime]) =>
+  await Promise.all([
+    ...Array.from(runtimes.entries()).map(([chainId, runtime]) =>
       runChainLoop(chainId, runtime, deps, signal),
     ),
-  );
+    runExpiryLoop(deps, signal),
+  ]);
 };
 
 const ac = new AbortController();
