@@ -158,6 +158,7 @@ export const transfers = pgTable(
       t.chainId,
       t.txHash,
       t.logIndex,
+      t.blockHash,
     ),
   ],
 );
