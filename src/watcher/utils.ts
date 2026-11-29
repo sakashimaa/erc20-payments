@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { chainCursors, invoices, type InsertCursor } from "../db/schema";
 import type { DB, Tx } from "../db";
 import { parseRpcUrls } from "../config/watcher-env";
@@ -10,7 +10,9 @@ export const setCursor = async (data: InsertCursor, executor: DB | Tx) => {
     .values(data)
     .onConflictDoUpdate({
       target: chainCursors.chainId,
-      set: { lastProcessedBlock: data.lastProcessedBlock },
+      set: {
+        lastProcessedBlock: sql`GREATEST(${chainCursors.lastProcessedBlock}, excluded.last_processed_block)`,
+      },
     })
     .returning();
 
@@ -42,6 +44,7 @@ export const obtainStartBlock = async (
   { db }: WatcherDeps,
   chainId: number,
   latestBlock: bigint,
+  rescanDepth: bigint,
 ) => {
   const [cursor] = await db
     .select()
@@ -49,7 +52,9 @@ export const obtainStartBlock = async (
     .where(eq(chainCursors.chainId, chainId));
 
   if (!cursor) return latestBlock;
-  return cursor.lastProcessedBlock + 1n;
+
+  const from = cursor.lastProcessedBlock + 1n - rescanDepth;
+  return from > 0n ? from : 0n;
 };
 
 export const getPendingInvoicesOnChain = async (

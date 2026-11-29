@@ -172,14 +172,20 @@ const scanChainLogs = async (
   deps: WatcherDeps,
   signal?: AbortSignal,
 ) => {
+  const rescanDepth = config.confirmations * 2n;
+  let fromBlock = await obtainStartBlock(
+    deps,
+    chainId,
+    latestBlock,
+    rescanDepth,
+  );
+  if (fromBlock > latestBlock) return;
+
   const pendingInvoices = await getPendingInvoicesOnChain(deps, chainId);
   if (pendingInvoices.length === 0) {
     await setCursor({ chainId, lastProcessedBlock: latestBlock }, deps.db);
     return;
   }
-
-  let fromBlock = await obtainStartBlock(deps, chainId, latestBlock);
-  if (fromBlock > latestBlock) return;
 
   const tokenAddresses = Array.from(
     new Set(pendingInvoices.map((i) => i.tokenAddress as `0x${string}`)),
@@ -224,7 +230,7 @@ const scanChainLogs = async (
         const inv = mappedInvoices.get(key);
         if (!inv) continue;
 
-        await tx
+        const [inserted] = await tx
           .insert(transfers)
           .values({
             invoiceId: inv.id,
@@ -238,8 +244,16 @@ const scanChainLogs = async (
             status: "seen",
           })
           .onConflictDoNothing({
-            target: [transfers.chainId, transfers.txHash, transfers.logIndex],
-          });
+            target: [
+              transfers.chainId,
+              transfers.txHash,
+              transfers.logIndex,
+              transfers.blockHash,
+            ],
+          })
+          .returning();
+
+        if (!inserted) continue;
 
         await tx
           .update(invoices)
