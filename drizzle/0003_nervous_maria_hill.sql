@@ -1,0 +1,2 @@
+DROP INDEX "idx_transfers_chain_id_tx_hash_log_index";--> statement-breakpoint
+CREATE UNIQUE INDEX "idx_transfers_chain_id_tx_hash_log_index" ON "transfers" USING btree ("chain_id","tx_hash","log_index","block_hash");

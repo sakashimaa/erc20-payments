@@ -1,6 +1,10 @@
 import { mnemonicToSeedSync } from "@scure/bip39";
 import { ANVIL } from "../fixtures/wallets";
 import { HDKey } from "viem/accounts";
+import type { Hono } from "hono";
+import type { AppDeps } from "../../src/api/app";
+import { post } from "./api";
+import { CreateMerchantResponse } from "../schemas/merchant";
 
 export interface CreateMerchantBody {
   name: string;
@@ -27,4 +31,21 @@ export const validMerchantBody = (
     firstAddress: ANVIL.addresses[0],
     ...overrides,
   };
+};
+
+export const createMerchant = async (
+  app: Hono,
+  { adminToken }: AppDeps,
+  overrides?: Partial<CreateMerchantBody>,
+) => {
+  const res = await post(
+    app,
+    "/api/merchants",
+    {
+      ...validMerchantBody(overrides),
+    },
+    adminToken,
+  );
+
+  return CreateMerchantResponse.parse(await res.json());
 };
