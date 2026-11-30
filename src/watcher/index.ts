@@ -78,7 +78,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 
 run(ac.signal)
   .catch((e) => {
-    logger.fatal({ e }, "watcher failed");
+    logger.fatal({ err: e }, "watcher failed");
     process.exitCode = 1;
   })
   .finally(() => queryClient.end());

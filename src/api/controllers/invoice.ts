@@ -9,10 +9,9 @@ import { deriveAddress } from "../../lib/hd";
 import { validateJson } from "../utils/validation";
 import { createInvoiceSchema } from "../validations/invoice";
 import { isUniqueViolation } from "../../lib/db-errors";
+import { INVOICE_EXPIRES_IN_MS } from "../../config/invoice";
 
 const factory = createFactory();
-
-const INVOICE_EXPIRES_IN_MS = 60 * 1000 * 60;
 
 export const createInvoice = (deps: AppDeps) =>
   factory.createHandlers(

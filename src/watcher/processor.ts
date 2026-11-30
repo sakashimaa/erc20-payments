@@ -187,13 +187,7 @@ const scanChainLogs = async (
   deps: WatcherDeps,
   signal?: AbortSignal,
 ) => {
-  const rescanDepth = config.confirmations * 2n;
-  let fromBlock = await obtainStartBlock(
-    deps,
-    chainId,
-    latestBlock,
-    rescanDepth,
-  );
+  let fromBlock = await obtainStartBlock(deps, chainId, latestBlock, config);
   if (fromBlock > latestBlock) return;
 
   const pendingInvoices = await getWatchedInvoicesOnChain(deps, chainId);

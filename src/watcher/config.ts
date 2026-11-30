@@ -21,6 +21,7 @@ export type ChainConfig = {
   confirmations: bigint;
   maxBlockRange: bigint;
   pollIntervalMs: number;
+  blockTimeMs: number;
 };
 
 export type ChainRuntime = {
@@ -34,36 +35,42 @@ const CHAIN_REGISTRY: Record<number, ChainConfig> = {
     confirmations: 12n,
     maxBlockRange: 500n,
     pollIntervalMs: 12_000,
+    blockTimeMs: 12_000,
   },
   [arbitrum.id]: {
     chain: arbitrum,
     confirmations: 20n,
     maxBlockRange: 2_000n,
     pollIntervalMs: 2_000,
+    blockTimeMs: 250,
   },
   [base.id]: {
     chain: base,
     confirmations: 10n,
     maxBlockRange: 2_000n,
     pollIntervalMs: 2_000,
+    blockTimeMs: 2_000,
   },
   [sepolia.id]: {
     chain: sepolia,
     confirmations: 3n,
     maxBlockRange: 10n,
     pollIntervalMs: 12_000,
+    blockTimeMs: 12_000,
   },
   [baseSepolia.id]: {
     chain: baseSepolia,
     confirmations: 3n,
     maxBlockRange: 2_000n,
     pollIntervalMs: 2_000,
+    blockTimeMs: 2_000,
   },
   [foundry.id]: {
     chain: foundry,
     confirmations: 3n,
     maxBlockRange: 100_000n,
     pollIntervalMs: 500,
+    blockTimeMs: 1_000,
   },
 };
 

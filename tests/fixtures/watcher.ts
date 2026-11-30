@@ -23,6 +23,7 @@ export const runtime = {
     confirmations: 3n,
     maxBlockRange: 100_000n,
     pollIntervalMs: 500,
+    blockTimeMs: 1_000,
   },
   client: createPublicClient(rpc),
 };

@@ -101,7 +101,37 @@ describe("db schema invariant tests", () => {
     expect(invoice.derivationIndex).toBe(1);
   });
 
-  test("rejects same transfer chainId txHash and logIndex", async () => {
+  test("rejects same transfer chainId txHash logIndex and blockHash", async () => {
+    const merchant = await insertMerchant();
+    const invoice = await insertInvoice({
+      merchantId: merchant.id,
+    });
+    const hash = randomHash();
+    const blockHash = randomHash();
+
+    await insertTransfer({
+      invoiceId: invoice.id,
+      chainId: TEST_CHAIN_ID,
+      txHash: hash,
+      logIndex: 0,
+      blockHash,
+    });
+
+    await expectPgError(
+      () =>
+        insertTransfer({
+          invoiceId: invoice.id,
+          chainId: TEST_CHAIN_ID,
+          txHash: hash,
+          logIndex: 0,
+          blockHash,
+        }),
+      "23505",
+      "idx_transfers_chain_id_tx_hash_log_index",
+    );
+  });
+
+  test("allows same transfer in a different block (re-inclusion after reorg)", async () => {
     const merchant = await insertMerchant();
     const invoice = await insertInvoice({
       merchantId: merchant.id,
@@ -113,18 +143,17 @@ describe("db schema invariant tests", () => {
       chainId: TEST_CHAIN_ID,
       txHash: hash,
       logIndex: 0,
+      blockHash: randomHash(),
     });
 
-    await expectPgError(
-      () =>
-        insertTransfer({
-          invoiceId: invoice.id,
-          txHash: hash,
-          logIndex: 0,
-        }),
-      "23505",
-      "idx_transfers_chain_id_tx_hash_log_index",
-    );
+    const reincluded = await insertTransfer({
+      invoiceId: invoice.id,
+      chainId: TEST_CHAIN_ID,
+      txHash: hash,
+      logIndex: 0,
+      blockHash: randomHash(),
+    });
+    expect(reincluded.txHash).toBe(hash);
   });
 
   test("same buffer returned", async () => {
