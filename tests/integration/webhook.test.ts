@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 import { truncateAll } from "../helpers/db";
 import { createDeps } from "../helpers/deps";
 import { createMerchant } from "../helpers/merchant";
@@ -9,13 +9,111 @@ import { tickWebhooks } from "../../src/webhooks/processor";
 import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 
-beforeAll(async () => await truncateAll());
+beforeEach(async () => await truncateAll());
 
 interface HttpReceive {
   method: string;
   headers: Headers;
   body: Buffer;
 }
+
+const receive = async (req: Request): Promise<HttpReceive> => ({
+  method: req.method,
+  headers: new Headers(req.headers),
+  body: Buffer.from(await req.arrayBuffer()),
+});
+
+test("500 -> 204 retry", async () => {
+  const received: HttpReceive[] = [];
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req: Request) {
+      received.push(await receive(req));
+
+      return new Response(null, { status: received.length === 1 ? 500 : 204 });
+    },
+  });
+
+  try {
+    const deps = createDeps({ allowInsecureWebhooks: true });
+    const app = createApp(deps);
+
+    const { merchantId } = await createMerchant(app, deps, {
+      webhookUrl: new URL("/webhook", server.url).href,
+    });
+
+    const invoice = await insertInvoice({ merchantId });
+    const payload = {
+      invoiceId: invoice.id,
+      merchantOrderId: invoice.merchantOrderId,
+      amountReceived: invoice.amount,
+    };
+
+    const eventId = crypto.randomUUID();
+
+    const [inserted] = await deps.db
+      .insert(webhookEvents)
+      .values({
+        id: eventId,
+        merchantId,
+        invoiceId: invoice.id,
+        type: "paid",
+        payload,
+      })
+      .returning({ id: webhookEvents.id });
+    if (!inserted) throw new Error("failed to insert webhook event");
+
+    const signal = new AbortController().signal;
+    await tickWebhooks(deps, signal);
+
+    const [event] = await deps.db
+      .select({
+        status: webhookEvents.status,
+        attempts: webhookEvents.attempts,
+        lastError: webhookEvents.lastError,
+      })
+      .from(webhookEvents)
+      .where(eq(webhookEvents.id, inserted.id));
+    if (!event) throw new Error(`event ${inserted.id} was deleted`);
+
+    expect(event.status).toBe("pending");
+    expect(event.attempts).toBe(1);
+    expect(event.lastError).toBe("HTTP 500");
+    expect(received).toHaveLength(1);
+
+    await tickWebhooks(deps, signal);
+    expect(received).toHaveLength(1);
+
+    /* making event available without waiting */
+    await deps.db
+      .update(webhookEvents)
+      .set({ nextAttemptAt: new Date(0) })
+      .where(eq(webhookEvents.id, eventId))
+      .returning();
+    await tickWebhooks(deps, signal);
+
+    expect(received.map((r) => r.headers.get("webhook-id"))).toEqual([
+      eventId,
+      eventId,
+    ]);
+
+    const [saved] = await deps.db
+      .select()
+      .from(webhookEvents)
+      .where(eq(webhookEvents.id, eventId));
+
+    expect(saved).toMatchObject({
+      status: "delivered",
+      attempts: 2,
+      lastError: null,
+    });
+    expect(saved?.deliveredAt).toBeInstanceOf(Date);
+  } finally {
+    await server.stop(true);
+  }
+});
 
 test("delivers signed webhook and marks event as delivered", async () => {
   const received: HttpReceive[] = [];
@@ -24,11 +122,7 @@ test("delivers signed webhook and marks event as delivered", async () => {
     hostname: "127.0.0.1",
     port: 0 /* OS gives free port */,
     async fetch(req) {
-      received.push({
-        method: req.method,
-        headers: new Headers(req.headers),
-        body: Buffer.from(await req.arrayBuffer()),
-      });
+      received.push(await receive(req));
 
       return new Response(null, { status: 204 });
     },
