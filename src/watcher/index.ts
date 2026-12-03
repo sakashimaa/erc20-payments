@@ -2,9 +2,10 @@ import { BaseError } from "viem";
 import { logger } from "../lib/logger";
 import { db, queryClient } from "../db";
 import { env, parseRpcUrls } from "../config/watcher-env";
-import { expireInvoices, preflight, sleep } from "./utils";
+import { expireInvoices, preflight } from "./utils";
 import { createChainRuntimes, type ChainRuntime } from "./config";
 import { tickChain, type WatcherDeps } from "./processor";
+import { sleep } from "../lib/common";
 
 const EXPIRY_INTERVAL_MS = 60_000; /* loops run each minute */
 

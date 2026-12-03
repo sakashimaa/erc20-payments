@@ -6,8 +6,9 @@ import {
   obtainStartBlock,
   setCursor,
 } from "./utils";
-import { invoices, transfers, type Invoice } from "../db/schema";
+import { invoices, transfers, webhookEvents, type Invoice } from "../db/schema";
 import { and, eq, lte, sql } from "drizzle-orm";
+import { makeInvoiceWebhook } from "./webhook-event";
 
 const transferEvent = parseAbiItem(
   "event Transfer(address indexed from, address indexed to, uint256 value)",
@@ -108,12 +109,14 @@ const confirmChainTransfers = async (
 
     await deps.db.transaction(async (tx) => {
       if (!isCanonical) {
-        await tx
+        const [orphaned] = await tx
           .update(transfers)
           .set({ status: "orphaned" })
           .where(
             and(eq(transfers.id, transfer.id), eq(transfers.status, "seen")),
-          );
+          )
+          .returning();
+        if (!orphaned) return;
 
         const [remaining] = await tx
           .select({ count: sql<number>`count(*)::int` })
@@ -126,7 +129,7 @@ const confirmChainTransfers = async (
           );
 
         if ((remaining?.count ?? 0) === 0) {
-          await tx
+          const [reverted] = await tx
             .update(invoices)
             .set({ status: "pending" })
             .where(
@@ -134,7 +137,13 @@ const confirmChainTransfers = async (
                 eq(invoices.id, transfer.invoiceId),
                 eq(invoices.status, "detected"),
               ),
-            );
+            )
+            .returning();
+
+          if (reverted)
+            await tx
+              .insert(webhookEvents)
+              .values(makeInvoiceWebhook(reverted, orphaned));
         }
 
         return;
@@ -166,16 +175,21 @@ const confirmChainTransfers = async (
 
       const isFinalPaid = nextStatus === "paid" || nextStatus === "overpaid";
 
-      await tx
+      const [updated] = await tx
         .update(invoices)
         .set({
           amountReceived: newReceived.toString(),
           status: nextStatus,
           paidAt: isFinalPaid ? (inv.paidAt ?? new Date()) : inv.paidAt,
         })
-        .where(eq(invoices.id, inv.id));
+        .where(eq(invoices.id, inv.id))
+        .returning();
+      if (!updated)
+        throw new Error(`invoice ${inv.id} dissapeared during confirmation`);
 
-      /* webhook_events insert later */
+      await tx
+        .insert(webhookEvents)
+        .values(makeInvoiceWebhook(updated, confirmed));
     });
   }
 };
@@ -264,10 +278,16 @@ const scanChainLogs = async (
 
         if (!inserted) continue;
 
-        await tx
+        const [detected] = await tx
           .update(invoices)
           .set({ status: "detected" })
-          .where(and(eq(invoices.id, inv.id), eq(invoices.status, "pending")));
+          .where(and(eq(invoices.id, inv.id), eq(invoices.status, "pending")))
+          .returning();
+
+        if (detected)
+          await tx
+            .insert(webhookEvents)
+            .values(makeInvoiceWebhook(detected, inserted));
       }
 
       await setCursor({ chainId, lastProcessedBlock: toBlock }, tx);

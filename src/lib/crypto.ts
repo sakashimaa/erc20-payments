@@ -17,6 +17,26 @@ export class DecryptionError extends Error {
   }
 }
 
+export const hmacSign = async (secret: string, message: string) => {
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(message),
+  );
+
+  return toHex(new Uint8Array(signature));
+};
+
 export const importDataKey = async (base64: string) => {
   const decoded = Buffer.from(base64, "base64");
 
