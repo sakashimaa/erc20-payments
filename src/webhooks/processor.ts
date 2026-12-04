@@ -63,7 +63,7 @@ const prepareWebhookSignature = async (
 export const tickWebhooks = async (deps: WebhookDeps, signal: AbortSignal) => {
   const pendingEvents = await queryPendingEvents(deps);
 
-  await Promise.all(
+  const result = await Promise.allSettled(
     pendingEvents.map(async (e) => {
       const currentAttempt = and(
         eq(webhookEvents.id, e.id),
@@ -130,4 +130,20 @@ export const tickWebhooks = async (deps: WebhookDeps, signal: AbortSignal) => {
         .where(currentAttempt);
     }),
   );
+
+  const errors: Error[] = [];
+  for (const [index, outcome] of result.entries()) {
+    if (outcome.status === "rejected") {
+      const event = pendingEvents[index]!;
+
+      errors.push(
+        new Error(`failed to process webhok event ${event.id}`, {
+          cause: outcome.reason,
+        }),
+      );
+    }
+  }
+
+  if (errors.length > 0)
+    throw new AggregateError(errors, "webhook batch failed");
 };

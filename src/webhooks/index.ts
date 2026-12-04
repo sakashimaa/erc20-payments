@@ -20,7 +20,15 @@ const run = async (signal: AbortSignal) => {
   };
 
   while (!signal.aborted) {
-    await tickWebhooks(deps, signal);
+    try {
+      await tickWebhooks(deps, signal);
+    } catch (e) {
+      const errors = e instanceof AggregateError ? e.errors : [e];
+
+      for (const err of errors) {
+        logger.error({ err }, "webhook tick failed");
+      }
+    }
 
     await sleep(POLL_INTERVAL_MS, signal);
   }

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import {
   chainCursors,
   invoices,
@@ -14,23 +14,35 @@ import { makeInvoiceWebhook } from "./webhook-event";
 const LATE_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const BACKFILL_MS = INVOICE_EXPIRES_IN_MS + EXPIRY_GRACE_MS;
 
+export const EXPIRY_BATCH_SIZE = 1_000;
+
 export const expireInvoices = async ({ db }: WatcherDeps) =>
   db.transaction(async (tx) => {
+    const cutoff = new Date(Date.now() - EXPIRY_GRACE_MS);
+
+    const batch = tx.$with("batch").as(
+      tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(
+          and(eq(invoices.status, "pending"), lt(invoices.expiresAt, cutoff)),
+        )
+        .orderBy(asc(invoices.expiresAt), asc(invoices.id))
+        .limit(EXPIRY_BATCH_SIZE)
+        .for("update", { skipLocked: true }),
+    );
+
     const expired = await tx
+      .with(batch)
       .update(invoices)
       .set({ status: "expired" })
-      .where(
-        and(
-          eq(invoices.status, "pending"),
-          lt(invoices.expiresAt, new Date(Date.now() - EXPIRY_GRACE_MS)),
-        ),
-      )
+      .where(inArray(invoices.id, tx.select({ id: batch.id }).from(batch)))
       .returning();
 
     if (expired.length > 0)
       await tx
         .insert(webhookEvents)
-        .values(expired.map((inv) => makeInvoiceWebhook(inv, null)));
+        .values(expired.map((i) => makeInvoiceWebhook(i, null)));
 
     return expired.length;
   });

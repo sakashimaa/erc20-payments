@@ -2,7 +2,7 @@ import { BaseError } from "viem";
 import { logger } from "../lib/logger";
 import { db, queryClient } from "../db";
 import { env, parseRpcUrls } from "../config/watcher-env";
-import { expireInvoices, preflight } from "./utils";
+import { expireInvoices, EXPIRY_BATCH_SIZE, preflight } from "./utils";
 import { createChainRuntimes, type ChainRuntime } from "./config";
 import { tickChain, type WatcherDeps } from "./processor";
 import { sleep } from "../lib/common";
@@ -41,6 +41,7 @@ const runExpiryLoop = async (deps: WatcherDeps, signal: AbortSignal) => {
     try {
       const count = await expireInvoices(deps);
       if (count > 0) logger.info({ count }, "invoices expired");
+      if (count === EXPIRY_BATCH_SIZE) continue;
     } catch (e) {
       logger.error({ err: e }, "expiry tick fail");
     }

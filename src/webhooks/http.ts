@@ -1,4 +1,5 @@
 import axios from "axios";
+import { validateURL } from "../lib/common";
 
 const DELIVERY_TIMEOUT_MS = 5_000;
 
@@ -39,13 +40,7 @@ export const postWebhook = async (
   delivery: WebhookDelivery,
   allowInsecureWebhooks: boolean,
 ) => {
-  const url = new URL(delivery.url);
-
-  if (!allowInsecureWebhooks && (url.protocol !== "https:" || url.port !== ""))
-    throw new Error("Webhook URL must use HTTPS on port 443");
-
-  if (url.username || url.password)
-    throw new Error("Webhook URL must not contain credentials");
+  const url = validateURL(allowInsecureWebhooks, delivery.url);
 
   await webhookHttp.post(url.href, Buffer.from(delivery.rawBody, "utf8"), {
     signal: AbortSignal.any([
