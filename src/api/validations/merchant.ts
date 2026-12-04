@@ -1,5 +1,6 @@
 import z from "zod";
 import { isAddress } from "viem";
+import { validateURL } from "../../lib/common";
 
 export const createMerchantSchema = ({
   allowInsecureWebhooks,
@@ -8,12 +9,21 @@ export const createMerchantSchema = ({
 }) =>
   z.object({
     name: z.string().trim().min(1).max(100),
-    webhookUrl: z.url({
-      protocol: allowInsecureWebhooks ? /^https?$/ : /^https$/,
-      error: allowInsecureWebhooks
-        ? "webhookUrl must be http(s) url"
-        : "webhookUrl must be https url",
-    }),
+    webhookUrl: z.url().refine(
+      (val) => {
+        try {
+          validateURL(allowInsecureWebhooks, val);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      {
+        error: allowInsecureWebhooks
+          ? "Webhook URL must use HTTP or HTTPS and must not contain credentials"
+          : "Webhook URL must use HTTPS on port 443 and must not contain credentials",
+      },
+    ),
     xpub: z.string().min(1).max(120),
     firstAddress: z
       .string()

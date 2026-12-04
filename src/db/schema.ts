@@ -198,5 +198,8 @@ export type InsertApiKey = typeof apiKeys.$inferInsert;
 export type InsertInvoice = typeof invoices.$inferInsert;
 export type InsertTransfer = typeof transfers.$inferInsert;
 export type InsertCursor = typeof chainCursors.$inferInsert;
+export type InsertWebhookEvent = typeof webhookEvents.$inferInsert;
 
 export type Invoice = typeof invoices.$inferSelect;
+export type WebhookEvent = typeof webhookEvents.$inferSelect;
+export type Transfer = typeof transfers.$inferSelect;

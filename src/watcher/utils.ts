@@ -1,27 +1,51 @@
-import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
-import { chainCursors, invoices, type InsertCursor } from "../db/schema";
+import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import {
+  chainCursors,
+  invoices,
+  webhookEvents,
+  type InsertCursor,
+} from "../db/schema";
 import type { DB, Tx } from "../db";
 import type { WatcherDeps } from "./processor";
 import type { ChainConfig } from "./config";
 import { EXPIRY_GRACE_MS, INVOICE_EXPIRES_IN_MS } from "../config/invoice";
+import { makeInvoiceWebhook } from "./webhook-event";
 
 const LATE_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const BACKFILL_MS = INVOICE_EXPIRES_IN_MS + EXPIRY_GRACE_MS;
 
-export const expireInvoices = async ({ db }: WatcherDeps) => {
-  const expires = await db
-    .update(invoices)
-    .set({ status: "expired" })
-    .where(
-      and(
-        eq(invoices.status, "pending"),
-        lt(invoices.expiresAt, new Date(Date.now() - EXPIRY_GRACE_MS)),
-      ),
-    )
-    .returning({ id: invoices.id });
+export const EXPIRY_BATCH_SIZE = 1_000;
 
-  return expires.length;
-};
+export const expireInvoices = async ({ db }: WatcherDeps) =>
+  db.transaction(async (tx) => {
+    const cutoff = new Date(Date.now() - EXPIRY_GRACE_MS);
+
+    const batch = tx.$with("batch").as(
+      tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(
+          and(eq(invoices.status, "pending"), lt(invoices.expiresAt, cutoff)),
+        )
+        .orderBy(asc(invoices.expiresAt), asc(invoices.id))
+        .limit(EXPIRY_BATCH_SIZE)
+        .for("update", { skipLocked: true }),
+    );
+
+    const expired = await tx
+      .with(batch)
+      .update(invoices)
+      .set({ status: "expired" })
+      .where(inArray(invoices.id, tx.select({ id: batch.id }).from(batch)))
+      .returning();
+
+    if (expired.length > 0)
+      await tx
+        .insert(webhookEvents)
+        .values(expired.map((i) => makeInvoiceWebhook(i, null)));
+
+    return expired.length;
+  });
 
 export const setCursor = async (data: InsertCursor, executor: DB | Tx) => {
   const [inserted] = await executor
@@ -38,26 +62,6 @@ export const setCursor = async (data: InsertCursor, executor: DB | Tx) => {
   if (!inserted) throw new Error("failed to set cursor");
   return inserted;
 };
-
-export const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
 
 export const obtainStartBlock = async (
   { db }: WatcherDeps,
