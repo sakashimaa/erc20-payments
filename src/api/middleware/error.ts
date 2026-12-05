@@ -9,7 +9,7 @@ import {
   InvalidMnemonicError,
 } from "../../lib/hd";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 type ErrorClass = new (...args: any[]) => Error;
 
 const libErrorMap: Array<[ErrorClass, ContentfulStatusCode, string]> = [

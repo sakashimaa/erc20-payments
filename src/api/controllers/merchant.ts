@@ -38,8 +38,8 @@ export const rotateMerchantSecrets = ({ adminToken, db, cipher }: AppDeps) =>
           .set({ webhookSecretEnc, webhookSecretEncVersion: cipher.version })
           .where(eq(merchants.id, merchantId))
           .returning({ id: merchants.id });
-
         if (!m) throw new NotFoundError(`merchant ${merchantId} not found`);
+
         await tx
           .update(apiKeys)
           .set({ revokedAt: new Date() })

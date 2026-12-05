@@ -22,6 +22,7 @@ export const createInvoice = (deps: AppDeps) =>
     async (c) => {
       const merchantId = c.var.merchantId;
       const body = c.req.valid("json");
+
       try {
         const created = await deps.db.transaction(async (tx) => {
           const [m] = await tx
@@ -35,7 +36,6 @@ export const createInvoice = (deps: AppDeps) =>
               xpubEnc: merchants.xpubEnc,
               derivationIndex: sql<number>`${merchants.nextDerivationIndex} - 1`,
             });
-
           if (!m) throw new HttpError(500, "unknown error", "internal_error");
 
           const xpubDecrypted = await deps.cipher.decrypt(
