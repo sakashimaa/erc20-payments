@@ -9,6 +9,8 @@ import { checkoutSessions, invoices, merchants } from "../../src/db/schema";
 import { eq } from "drizzle-orm";
 import { CHECKOUT_SESSION_EXPIRES_IN_MS } from "../../src/config/checkout-session";
 import { HttpErrorResponseSchema } from "../schemas/error";
+import { CreateInvoiceResponse } from "../schemas/invoice";
+import { baseSepolia, sepolia } from "viem/chains";
 
 const path = "/api/checkout-sessions";
 const deps = createDeps({ allowInsecureWebhooks: true });
@@ -25,7 +27,83 @@ const validBody = () => ({
   amount: "12500000",
 });
 
+const checkoutInvoiceSchema = CreateInvoiceResponse.extend({
+  chainId: z.number().int(),
+  tokenAddress: z.string().regex(/^0x[0-9a-f]{40}$/),
+  amount: z.string().regex(/^[1-9]\d*$/),
+  status: z.enum([
+    "pending",
+    "detected",
+    "underpaid",
+    "paid",
+    "overpaid",
+    "expired",
+  ]),
+});
+
+const openCheckout = async () => {
+  const { merchantId, apiKey } = await createMerchant(app, deps);
+
+  const body = validBody();
+  const res = await post(app, path, body, apiKey);
+  expect(res.status).toBe(201);
+
+  const session = responseSchema.parse(await res.json());
+  const selectChain = (chainId: number) =>
+    post(app, `${path}/${session.id}/invoice`, { chainId });
+
+  return { session, merchantId, body, selectChain };
+};
+
 beforeEach(async () => await truncateAll());
+
+describe("POST /api/checkout-sessions/:id/invoice", () => {
+  test("Sepolia -> Base Sepolia -> Sepolia returns the original invoice", async () => {
+    const { session, merchantId, body, selectChain } = await openCheckout();
+    const contracts = deps.assets.get(body.assetCode)!.contracts;
+
+    const firstRes = await selectChain(sepolia.id);
+    expect(firstRes.status).toBe(201);
+
+    const first = checkoutInvoiceSchema.parse(await firstRes.json());
+    expect(first).toMatchObject({
+      chainId: sepolia.id,
+      tokenAddress: contracts.get(sepolia.id),
+      amount: body.amount,
+      status: "pending",
+    });
+
+    const secondRes = await selectChain(baseSepolia.id);
+    expect(secondRes.status).toBe(201);
+
+    const second = checkoutInvoiceSchema.parse(await secondRes.json());
+    expect(second).toMatchObject({
+      chainId: baseSepolia.id,
+      tokenAddress: contracts.get(baseSepolia.id),
+      amount: body.amount,
+      status: "pending",
+    });
+
+    expect(second.id).not.toBe(first.id);
+    expect(second.address).not.toBe(second.id);
+
+    const repeat = await selectChain(sepolia.id);
+    expect(repeat.status).toBe(200);
+    expect(await repeat.json()).toEqual(first);
+
+    const rows = await deps.db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.checkoutSessionId, session.id));
+    expect(rows.map((r) => r.id).sort()).toEqual([first.id, second.id].sort());
+
+    const [merchant] = await deps.db
+      .select({ nextIndex: merchants.nextDerivationIndex })
+      .from(merchants)
+      .where(eq(merchants.id, merchantId));
+    expect(merchant?.nextIndex).toBe(2);
+  });
+});
 
 describe("POST /api/checkout-sessions", () => {
   test("concurrent requests for the same order return 201 and 409", async () => {
