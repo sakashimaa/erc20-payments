@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   customType,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -106,6 +107,8 @@ export const invoices = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     paidAt: timestamp({ withTimezone: true }),
 
+    checkoutSessionId: uuid(),
+
     metadata: jsonb(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
@@ -126,6 +129,14 @@ export const invoices = pgTable(
       t.chainId,
       t.address,
     ) /* unique addresses for each invoice */,
+    uniqueIndex("idx_invoices_checkout_session").on(
+      t.checkoutSessionId,
+    ) /* only one invoice for checkout session */,
+    foreignKey({
+      name: "fk_invoices_checkout_session_merchant",
+      columns: [t.checkoutSessionId, t.merchantId],
+      foreignColumns: [checkoutSessions.id, checkoutSessions.merchantId],
+    }) /* composite FK to check that this checkoutSession.id maps to the same merchant in both tables */,
   ],
 );
 
@@ -190,6 +201,32 @@ export const webhookEvents = pgTable(
     index("idx_pending_events")
       .on(t.status, t.nextAttemptAt)
       .where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+export const checkoutSessions = pgTable(
+  "checkout_sessions",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+
+    merchantId: uuid()
+      .notNull()
+      .references(() => merchants.id),
+    merchantOrderId: text().notNull(),
+
+    assetCode: text().notNull(),
+    amount: numeric({ precision: 78, scale: 0 }).notNull(),
+    metadata: jsonb(),
+
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("idx_checkout_sessions_merchant_order").on(
+      t.merchantId,
+      t.merchantOrderId,
+    ),
+    uniqueIndex("idx_checkout_sessions_id_merchant").on(t.id, t.merchantId),
   ],
 );
 
