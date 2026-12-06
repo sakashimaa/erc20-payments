@@ -29,7 +29,7 @@ beforeEach(async () => await truncateAll());
 
 describe("POST /api/checkout-sessions", () => {
   test("concurrent requests for the same order return 201 and 409", async () => {
-    const { apiKey, merchantId } = await createMerchant(app, deps);
+    const { apiKey } = await createMerchant(app, deps);
     const body = validBody();
 
     const responses = await Promise.all([

@@ -22,3 +22,11 @@ export const createCheckoutSessionSchema = ({
     metadata: metadataSchema,
   });
 };
+
+export const checkoutSessionParamSchema = z.object({
+  id: z.uuid(),
+});
+
+export const selectCheckoutChainSchema = z.strictObject({
+  chainId: z.number().int().positive(),
+});

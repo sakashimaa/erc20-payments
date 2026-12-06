@@ -1,4 +1,4 @@
-import { isAddress, maxUint256 } from "viem";
+import { isAddress } from "viem";
 import z from "zod";
 import { amountSchema, metadataSchema } from "./payment";
 
