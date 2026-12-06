@@ -117,10 +117,6 @@ export const invoices = pgTable(
       .notNull(),
   },
   (t) => [
-    uniqueIndex("idx_invoices_merchant_id_merchant_order_id").on(
-      t.merchantId,
-      t.merchantOrderId,
-    ),
     uniqueIndex("idx_invoices_merchant_id_derivation_index").on(
       t.merchantId,
       t.derivationIndex,
@@ -131,7 +127,8 @@ export const invoices = pgTable(
     ) /* unique addresses for each invoice */,
     uniqueIndex("idx_invoices_checkout_session").on(
       t.checkoutSessionId,
-    ) /* only one invoice for checkout session */,
+      t.chainId,
+    ) /* only one invoice for checkout session on each chain */,
     foreignKey({
       name: "fk_invoices_checkout_session_merchant",
       columns: [t.checkoutSessionId, t.merchantId],

@@ -24,89 +24,93 @@ export const createCheckoutInvoice = (deps: AppDeps) =>
       const { id } = c.req.valid("param");
       const { chainId } = c.req.valid("json");
 
-      const result = await deps.db
-        .transaction(async (tx) => {
-          const [session] = await tx
-            .select()
-            .from(checkoutSessions)
-            .where(eq(checkoutSessions.id, id))
-            .for("update");
-          if (!session)
-            throw new HttpError(404, `checkout session ${id} not found`);
+      const result = await deps.db.transaction(async (tx) => {
+        const [session] = await tx
+          .select()
+          .from(checkoutSessions)
+          .where(eq(checkoutSessions.id, id))
+          .for("update");
+        if (!session)
+          throw new HttpError(404, `checkout session ${id} not found`);
 
-          const [existing] = await tx
-            .select({
-              id: invoices.id,
-              address: invoices.address,
-              expiresAt: invoices.expiresAt,
-              chainId: invoices.chainId,
-              tokenAddress: invoices.tokenAddress,
-              amount: invoices.amount,
-            })
-            .from(invoices)
-            .where(eq(invoices.checkoutSessionId, session.id));
-          if (existing) {
-            if (existing.chainId !== chainId)
-              throw new HttpError(
-                409,
-                `invoice already issued on chain ${existing.chainId}`,
-                "checkout_chain_already_selected",
-              );
+        const sessionInvoices = await tx
+          .select({
+            id: invoices.id,
+            address: invoices.address,
+            expiresAt: invoices.expiresAt,
+            chainId: invoices.chainId,
+            tokenAddress: invoices.tokenAddress,
+            amount: invoices.amount,
+            status: invoices.status,
+          })
+          .from(invoices)
+          .where(eq(invoices.checkoutSessionId, id));
 
-            return { invoice: existing, status: 200 as const };
-          }
-
-          if (session.expiresAt.getTime() <= Date.now())
-            throw new HttpError(
-              410,
-              "checkout session expired",
-              "checkout_session_expired",
-            );
-
-          const asset = deps.assets.get(session.assetCode);
-          const tokenAddress = asset?.contracts.get(chainId)?.toLowerCase();
-
-          if (!deps.supportedChainIds.has(chainId) || !tokenAddress)
-            throw new HttpError(
-              400,
-              "chain id is unavailable for this asset",
-              "unsupported_chain",
-            );
-
-          const created = await createInvoiceTx(tx, deps, {
-            merchantId: session.merchantId,
-            merchantOrderId: session.merchantOrderId,
-            checkoutSessionId: session.id,
-            amount: session.amount,
-            metadata: session.metadata,
-            chainId,
-            tokenAddress,
-          });
-
-          return {
-            invoice: {
-              ...created,
-              chainId,
-              tokenAddress,
-              amount: session.amount,
-            },
-            status: 201 as const,
-          };
-        })
-        .catch((err) => {
-          if (
-            isUniqueViolation(err, "idx_invoices_merchant_id_merchant_order_id")
+        const existing = sessionInvoices.find((i) => i.chainId === chainId);
+        const paid = sessionInvoices
+          .filter((i) =>
+            ["detected", "underpaid", "paid", "overpaid"].includes(i.status),
           )
-            throw new HttpError(
-              409,
-              "invoice already exists for this order",
-              "merchant_order_registered",
-            );
+          .map(({ id, chainId, status }) => ({
+            invoiceId: id,
+            chainId,
+            status,
+          }));
 
-          throw err;
+        if (paid.length > 0 && !paid.some((p) => p.chainId === chainId))
+          return {
+            status: 409 as const,
+            body: {
+              error: {
+                code: "checkout_payment_started",
+                message: "Payment activity detected on another chain",
+                payments: paid,
+              },
+            },
+          };
+
+        if (existing) return { status: 200 as const, body: existing };
+
+        if (session.expiresAt.getTime() <= Date.now())
+          throw new HttpError(
+            410,
+            "checkout session expired",
+            "checkout_session_expired",
+          );
+
+        const asset = deps.assets.get(session.assetCode);
+        const tokenAddress = asset?.contracts.get(chainId)?.toLowerCase();
+
+        if (!deps.supportedChainIds.has(chainId) || !tokenAddress)
+          throw new HttpError(
+            400 as const,
+            "chain id is unavailable for this asset",
+            "unsupported_chain",
+          );
+
+        const created = await createInvoiceTx(tx, deps, {
+          merchantId: session.merchantId,
+          merchantOrderId: session.merchantOrderId,
+          checkoutSessionId: session.id,
+          amount: session.amount,
+          metadata: session.metadata,
+          chainId,
+          tokenAddress,
         });
 
-      return c.json(result.invoice, result.status);
+        return {
+          status: 201 as const,
+          body: {
+            ...created,
+            chainId,
+            tokenAddress,
+            amount: session.amount,
+            status: "pending" as const,
+          },
+        };
+      });
+
+      return c.json(result.body, result.status);
     },
   );
 
