@@ -1,17 +1,8 @@
 import { isAddress, maxUint256 } from "viem";
 import z from "zod";
+import { amountSchema, metadataSchema } from "./payment";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
-
-const MAX_METADATA_BYTES = 4 * 1024; /* 4 KB */
-
-const metadataSchema = z
-  .record(z.string(), z.json())
-  .refine(
-    (v) => Buffer.byteLength(JSON.stringify(v), "utf8") <= MAX_METADATA_BYTES,
-    { message: `metadata exceeds ${MAX_METADATA_BYTES} bytes` },
-  )
-  .optional();
 
 export const createInvoiceSchema = ({
   supportedChainIds,
@@ -32,12 +23,6 @@ export const createInvoiceSchema = ({
         message: "invalid token address",
       })
       .transform((v) => v.toLowerCase()),
-    amount: z
-      .string()
-      .regex(/^[1-9]\d{0,77}$/, {
-        message: "amount must be a positive integer string",
-      })
-      .transform((v) => BigInt(v))
-      .refine((v) => v <= maxUint256, { message: "amount exceeds uint256" }),
+    amount: amountSchema,
     metadata: metadataSchema,
   });

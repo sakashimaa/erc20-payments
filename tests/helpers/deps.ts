@@ -1,4 +1,5 @@
 import type { AppDeps } from "../../src/api/app";
+import { ASSETS } from "../../src/config/assets";
 import { db } from "../../src/db";
 import {
   createCipher,
@@ -27,6 +28,7 @@ export const createDeps = (overrides: Partial<AppDeps> = {}): AppDeps => ({
   allowInsecureWebhooks: false,
   adminToken: TEST_ADMIN_TOKEN,
   supportedChainIds,
+  assets: ASSETS,
   ...overrides,
 });
 
