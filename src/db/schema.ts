@@ -215,6 +215,8 @@ export const checkoutSessions = pgTable(
     amount: numeric({ precision: 78, scale: 0 }).notNull(),
     metadata: jsonb(),
 
+    paidAt: timestamp({ withTimezone: true }),
+
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },

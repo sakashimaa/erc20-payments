@@ -6,8 +6,14 @@ import {
   obtainStartBlock,
   setCursor,
 } from "./utils";
-import { invoices, transfers, webhookEvents, type Invoice } from "../db/schema";
-import { and, eq, lte, sql } from "drizzle-orm";
+import {
+  checkoutSessions,
+  invoices,
+  transfers,
+  webhookEvents,
+  type Invoice,
+} from "../db/schema";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import { makeInvoiceWebhook } from "./webhook-event";
 
 const transferEvent = parseAbiItem(
@@ -190,6 +196,39 @@ const confirmChainTransfers = async (
       await tx
         .insert(webhookEvents)
         .values(makeInvoiceWebhook(updated, confirmed));
+
+      if (isFinalPaid && updated.checkoutSessionId && updated.paidAt) {
+        const [paidSession] = await tx
+          .update(checkoutSessions)
+          .set({ paidAt: updated.paidAt })
+          .where(
+            and(
+              eq(checkoutSessions.id, updated.checkoutSessionId),
+              isNull(checkoutSessions.paidAt),
+            ),
+          )
+          .returning({
+            id: checkoutSessions.id,
+            merchantId: checkoutSessions.merchantId,
+            merchantOrderId: checkoutSessions.merchantOrderId,
+            paidAt: checkoutSessions.paidAt,
+          });
+
+        if (paidSession) {
+          await tx.insert(webhookEvents).values({
+            merchantId: paidSession.merchantId,
+            invoiceId: updated.id,
+            type: "checkout_session.paid",
+            payload: {
+              checkoutSessionId: paidSession.id,
+              merchantOrderId: paidSession.merchantOrderId,
+              invoiceId: updated.id,
+              chainId: updated.chainId,
+              paidAt: paidSession.paidAt,
+            },
+          });
+        }
+      }
     });
   }
 };

@@ -85,7 +85,7 @@ describe("POST /api/checkout-sessions/:id/invoice", () => {
     });
 
     expect(second.id).not.toBe(first.id);
-    expect(second.address).not.toBe(second.id);
+    expect(second.address).not.toBe(first.address);
 
     const repeat = await selectChain(sepolia.id);
     expect(repeat.status).toBe(200);
