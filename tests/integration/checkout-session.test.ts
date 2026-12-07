@@ -103,6 +103,76 @@ describe("POST /api/checkout-sessions/:id/invoice", () => {
       .where(eq(merchants.id, merchantId));
     expect(merchant?.nextIndex).toBe(2);
   });
+
+  const paymentStatuses = [
+    "paid",
+    "underpaid",
+    "overpaid",
+    "detected",
+  ] as const;
+
+  test.each([...paymentStatuses])(
+    "payment in status %s blocks issuing an invoice on another chain",
+    async (status) => {
+      const { session, selectChain } = await openCheckout();
+
+      const issued = await selectChain(sepolia.id);
+      expect(issued.status).toBe(201);
+
+      const invoice = checkoutInvoiceSchema.parse(await issued.json());
+
+      await deps.db
+        .update(invoices)
+        .set({ status })
+        .where(eq(invoices.checkoutSessionId, session.id));
+
+      const conflict = await selectChain(baseSepolia.id);
+      expect(conflict.status).toBe(409);
+      expect(await conflict.json()).toMatchObject({
+        error: {
+          code: "checkout_payment_started",
+          payments: [{ invoiceId: invoice.id, chainId: sepolia.id, status }],
+        },
+      });
+
+      const rows = await deps.db
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(eq(invoices.checkoutSessionId, session.id));
+      expect(rows).toEqual([{ id: invoice.id }]);
+
+      const resume = await selectChain(sepolia.id);
+      expect(resume.status).toBe(200);
+      expect(await resume.json()).toEqual({ ...invoice, status });
+    },
+  );
+
+  test("payment on Sepolia takes precedence on existing Base invoice", async () => {
+    const { selectChain } = await openCheckout();
+
+    const first = await selectChain(sepolia.id);
+    expect(first.status).toBe(201);
+    const invoice = checkoutInvoiceSchema.parse(await first.json());
+
+    const second = await selectChain(baseSepolia.id);
+    expect(second.status).toBe(201);
+
+    await deps.db
+      .update(invoices)
+      .set({ status: "paid" })
+      .where(eq(invoices.id, invoice.id));
+
+    const revisit = await selectChain(baseSepolia.id);
+    expect(revisit.status).toBe(409);
+    expect(await revisit.json()).toMatchObject({
+      error: {
+        code: "checkout_payment_started",
+        payments: [
+          { invoiceId: invoice.id, chainId: sepolia.id, status: "paid" },
+        ],
+      },
+    });
+  });
 });
 
 describe("POST /api/checkout-sessions", () => {
