@@ -13,7 +13,6 @@ import {
 } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-import { createApp } from "../../src/api/app";
 import { EXPIRY_GRACE_MS } from "../../src/config/invoice";
 import { chainCursors, invoices, transfers } from "../../src/db/schema";
 import type { ChainClient, ChainRuntime } from "../../src/watcher/config";
@@ -28,9 +27,8 @@ import {
 import { anvil, runtime } from "../fixtures/watcher";
 import { ANVIL } from "../fixtures/wallets";
 import { truncateAll } from "../helpers/db";
-import { createDeps, createWatcherDeps } from "../helpers/deps";
-import { createInvoice } from "../helpers/invoice";
-import { createMerchant } from "../helpers/merchant";
+import { createWatcherDeps } from "../helpers/deps";
+import { createAnvilInvoice } from "../helpers/invoice";
 
 const CHAIN_ID = foundry.id;
 const CONFIRMATIONS = Number(runtime.config.confirmations);
@@ -54,9 +52,7 @@ const rejectionOf = async (p: Promise<unknown>): Promise<unknown> => {
 };
 
 /* клиент, у которого выбранные методы RPC падают */
-const failingClient = (
-  ...methods: ("getLogs" | "getBlock")[]
-): ChainClient => {
+const failingClient = (...methods: ("getLogs" | "getBlock")[]): ChainClient => {
   const client: ChainClient = { ...runtime.client };
   for (const m of methods) {
     client[m] = () => Promise.reject(new Error(`${m} down`));
@@ -67,9 +63,7 @@ const failingClient = (
 /* ---------------------------------------------------------------- helpers */
 
 const setup = async (supply = AMOUNT * 10n) => {
-  const apiDeps = createDeps({ allowInsecureWebhooks: true });
   const watcherDeps = createWatcherDeps();
-  const app = createApp(apiDeps);
 
   const [, payer] = await anvil.getAddresses();
   if (!payer) throw new Error("Expected a second unlocked Anvil account");
@@ -85,12 +79,7 @@ const setup = async (supply = AMOUNT * 10n) => {
   const tokenAddress = deploy.contractAddress;
   if (!tokenAddress) throw new Error("Missing token address");
 
-  const { apiKey } = await createMerchant(app, apiDeps);
-  const invoice = await createInvoice(app, apiKey, apiDeps, {
-    chainId: CHAIN_ID,
-    tokenAddress,
-    amount: AMOUNT.toString(),
-  });
+  const { apiDeps, invoice } = await createAnvilInvoice(tokenAddress, AMOUNT);
 
   const readInvoice = async () =>
     (

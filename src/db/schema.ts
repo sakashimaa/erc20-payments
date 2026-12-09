@@ -91,12 +91,11 @@ export const invoices = pgTable(
     merchantId: uuid()
       .notNull()
       .references(() => merchants.id),
-    merchantOrderId: text().notNull(),
+    checkoutSessionId: uuid().notNull(),
 
     chainId: integer().notNull(),
     tokenAddress: text().notNull() /* lowercased */,
 
-    amount: numeric({ precision: 78, scale: 0 }).notNull(),
     amountReceived: numeric({ precision: 78, scale: 0 }).default("0").notNull(),
 
     address: text().notNull(),
@@ -107,9 +106,6 @@ export const invoices = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     paidAt: timestamp({ withTimezone: true }),
 
-    checkoutSessionId: uuid(),
-
-    metadata: jsonb(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .defaultNow()

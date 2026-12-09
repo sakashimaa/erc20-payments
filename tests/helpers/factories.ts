@@ -1,5 +1,6 @@
 import { toHex } from "viem";
 import {
+  checkoutSessions,
   invoices,
   merchants,
   transfers,
@@ -41,16 +42,39 @@ export const insertMerchant = async (
   return row;
 };
 
+export const insertCheckoutSession = async (
+  merchantId: string,
+  overrides: Partial<typeof checkoutSessions.$inferInsert> = {},
+) => {
+  const [row] = await db
+    .insert(checkoutSessions)
+    .values({
+      merchantId,
+      merchantOrderId: crypto.randomUUID(),
+      assetCode: "USDC",
+      amount: "1000000",
+      expiresAt: new Date(Date.now() + 15 * 60_000),
+      ...overrides,
+    })
+    .returning();
+
+  if (!row) throw new Error("insertCheckoutSession: no row returned");
+  return row;
+};
+
 export const insertInvoice = async (
   overrides: Partial<InsertInvoice> & Pick<InsertInvoice, "merchantId">,
 ) => {
+  const checkoutSessionId =
+    overrides.checkoutSessionId ??
+    (await insertCheckoutSession(overrides.merchantId)).id;
+
   const [row] = await db
     .insert(invoices)
     .values({
-      merchantOrderId: `order-${crypto.randomUUID()}`,
+      checkoutSessionId,
       chainId: TEST_CHAIN_ID,
       tokenAddress: TEST_TOKEN_ADDRESS,
-      amount: "1000000",
       address: randomAddress(),
       derivationIndex: derivationCounter++,
       expiresAt: new Date(Date.now() + 15 * 60_000),

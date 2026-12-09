@@ -36,7 +36,6 @@ export const getCheckoutSession = (deps: AppDeps) =>
             chainId: invoices.chainId,
             tokenAddress: invoices.tokenAddress,
             address: invoices.address,
-            amount: invoices.amount,
             amountReceived: invoices.amountReceived,
             status: invoices.status,
             expiresAt: invoices.expiresAt,
@@ -66,7 +65,9 @@ export const getCheckoutSession = (deps: AppDeps) =>
             decimals: asset?.decimals ?? null,
             supportedChainIds,
           },
-          invoices: rows.flatMap(({ invoice }) => (invoice ? [invoice] : [])),
+          invoices: rows.flatMap(({ invoice }) =>
+            invoice ? [{ ...invoice, amount: session.amount }] : [],
+          ),
         },
         200,
       );
@@ -97,7 +98,6 @@ export const createCheckoutInvoice = (deps: AppDeps) =>
             expiresAt: invoices.expiresAt,
             chainId: invoices.chainId,
             tokenAddress: invoices.tokenAddress,
-            amount: invoices.amount,
             status: invoices.status,
           })
           .from(invoices)
@@ -126,7 +126,11 @@ export const createCheckoutInvoice = (deps: AppDeps) =>
             },
           };
 
-        if (existing) return { status: 200 as const, body: existing };
+        if (existing)
+          return {
+            status: 200 as const,
+            body: { ...existing, amount: session.amount },
+          };
 
         if (session.expiresAt.getTime() <= Date.now())
           throw new HttpError(
@@ -147,10 +151,7 @@ export const createCheckoutInvoice = (deps: AppDeps) =>
 
         const created = await createInvoiceTx(tx, deps, {
           merchantId: session.merchantId,
-          merchantOrderId: session.merchantOrderId,
           checkoutSessionId: session.id,
-          amount: session.amount,
-          metadata: session.metadata,
           chainId,
           tokenAddress,
         });

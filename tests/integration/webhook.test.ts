@@ -3,7 +3,7 @@ import { truncateAll } from "../helpers/db";
 import { createDeps } from "../helpers/deps";
 import { createMerchant } from "../helpers/merchant";
 import { createApp } from "../../src/api/app";
-import { insertInvoice } from "../helpers/factories";
+import { insertCheckoutSession, insertInvoice } from "../helpers/factories";
 import { webhookEvents } from "../../src/db/schema";
 import { tickWebhooks } from "../../src/webhooks/processor";
 import { createHmac } from "node:crypto";
@@ -44,11 +44,17 @@ test("500 -> 204 retry", async () => {
       webhookUrl: new URL("/webhook", server.url).href,
     });
 
-    const invoice = await insertInvoice({ merchantId });
+    const session = await insertCheckoutSession(merchantId);
+
+    const invoice = await insertInvoice({
+      merchantId,
+      checkoutSessionId: session.id,
+    });
+
     const payload = {
       invoiceId: invoice.id,
-      merchantOrderId: invoice.merchantOrderId,
-      amountReceived: invoice.amount,
+      merchantOrderId: session.merchantOrderId,
+      amountReceived: session.amount,
     };
 
     const eventId = crypto.randomUUID();
@@ -136,11 +142,17 @@ test("delivers signed webhook and marks event as delivered", async () => {
       webhookUrl: new URL("/webhook", server.url).href,
     });
 
-    const invoice = await insertInvoice({ merchantId });
+    const session = await insertCheckoutSession(merchantId);
+
+    const invoice = await insertInvoice({
+      merchantId,
+      checkoutSessionId: session.id,
+    });
+
     const payload = {
       invoiceId: invoice.id,
-      merchantOrderId: invoice.merchantOrderId,
-      amountReceived: invoice.amount,
+      merchantOrderId: session.merchantOrderId,
+      amountReceived: session.amount,
     };
 
     const eventId = crypto.randomUUID();

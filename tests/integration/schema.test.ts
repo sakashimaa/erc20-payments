@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
+  insertCheckoutSession,
   insertInvoice,
   insertMerchant,
   insertTransfer,
@@ -18,33 +19,39 @@ describe("db schema invariant tests", () => {
   test("rejects duplicate merchant_order_id for the same merchant", async () => {
     const merchant = await insertMerchant();
 
-    await insertInvoice({
-      merchantId: merchant.id,
-      merchantOrderId: "order-1",
-    });
+    await insertCheckoutSession(merchant.id, { merchantOrderId: "order-1" });
 
     await expectPgError(
-      () =>
-        insertInvoice({ merchantId: merchant.id, merchantOrderId: "order-1" }),
+      () => insertCheckoutSession(merchant.id, { merchantOrderId: "order-1" }),
       "23505",
-      "idx_invoices_merchant_id_merchant_order_id",
+      "idx_checkout_sessions_merchant_order",
     );
   });
 
   test("accepts same merchant_order_id for other merchants", async () => {
-    const merchant1 = await insertMerchant();
-    const merchant2 = await insertMerchant();
+    const first = await insertMerchant();
+    const second = await insertMerchant();
 
-    await insertInvoice({
-      merchantId: merchant1.id,
-      merchantOrderId: "order-1",
-    });
+    const order = { merchantOrderId: "order-1" };
 
-    const invoice = await insertInvoice({
-      merchantId: merchant2.id,
-      merchantOrderId: "order-1",
-    });
-    expect(invoice.merchantOrderId).toBe("order-1");
+    await insertCheckoutSession(first.id, order);
+
+    const session = await insertCheckoutSession(second.id, order);
+    expect(session.merchantOrderId).toBe(order.merchantOrderId);
+  });
+
+  test("rejects an invoice linked to another merchant's checkout", async () => {
+    const first = await insertMerchant();
+    const second = await insertMerchant();
+
+    const session = await insertCheckoutSession(first.id);
+
+    await expectPgError(
+      () =>
+        insertInvoice({ merchantId: second.id, checkoutSessionId: session.id }),
+      "23503",
+      "fk_invoices_checkout_session_merchant",
+    );
   });
 
   test("rejects same chainId and address for different merchants", async () => {

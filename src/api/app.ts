@@ -5,7 +5,6 @@ import { healthRoutes } from "./routes/health";
 import { merchantRoutes } from "./routes/merchant";
 import type { Cipher, Fingerprinter } from "../lib/crypto";
 import { createErrorHandler } from "./middleware/error";
-import { invoiceRoutes } from "./routes/invoice";
 import { bodyLimit } from "hono/body-limit";
 import { checkoutSessionRoutes } from "./routes/checkout-session";
 import type { AssetRegistry } from "../config/assets";
@@ -27,7 +26,6 @@ export const createApp = (deps: AppDeps) => {
 
   const api = new Hono()
     .route("/merchants", merchantRoutes(deps))
-    .route("/invoices", invoiceRoutes(deps))
     .route("/checkout-sessions", checkoutSessionRoutes(deps));
 
   app.use(

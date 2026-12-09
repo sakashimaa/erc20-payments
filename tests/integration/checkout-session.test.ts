@@ -6,11 +6,14 @@ import z from "zod";
 import { createMerchant } from "../helpers/merchant";
 import { post } from "../helpers/api";
 import { checkoutSessions, invoices, merchants } from "../../src/db/schema";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { CHECKOUT_SESSION_EXPIRES_IN_MS } from "../../src/config/checkout-session";
 import { HttpErrorResponseSchema } from "../schemas/error";
-import { CreateInvoiceResponse } from "../schemas/invoice";
+import { checkoutInvoiceSchema } from "../schemas/invoice";
 import { baseSepolia, sepolia } from "viem/chains";
+import { maxUint256 } from "viem";
+import { RotateMerchantResponse } from "../schemas/merchant";
+import { INVOICE_EXPIRES_IN_MS } from "../../src/config/invoice";
 
 const path = "/api/checkout-sessions";
 const deps = createDeps({ allowInsecureWebhooks: true });
@@ -25,20 +28,6 @@ const validBody = () => ({
   merchantOrderId: crypto.randomUUID(),
   assetCode: "USDC",
   amount: "12500000",
-});
-
-const checkoutInvoiceSchema = CreateInvoiceResponse.extend({
-  chainId: z.number().int(),
-  tokenAddress: z.string().regex(/^0x[0-9a-f]{40}$/),
-  amount: z.string().regex(/^[1-9]\d*$/),
-  status: z.enum([
-    "pending",
-    "detected",
-    "underpaid",
-    "paid",
-    "overpaid",
-    "expired",
-  ]),
 });
 
 const openCheckout = async (metadata?: Record<string, string>) => {
@@ -56,6 +45,10 @@ const openCheckout = async (metadata?: Record<string, string>) => {
 };
 
 beforeEach(async () => await truncateAll());
+
+test("standalone invoice creation is no longer routed", async () => {
+  expect((await post(app, "/api/invoices", {})).status).toBe(404);
+});
 
 describe("GET /api/checkout-sessions/:id", () => {
   test("a new session lists the supported USDC chains and has no invoices", async () => {
@@ -173,6 +166,64 @@ describe("POST /api/checkout-sessions/:id/invoice", () => {
     expect(merchant?.nextIndex).toBe(2);
   });
 
+  test("concurrent requests reuse one invoice per session and allocate indices across sessions", async () => {
+    const { apiKey, merchantId } = await createMerchant(app, deps);
+
+    const sessions = await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        const res = await post(app, path, validBody(), apiKey);
+        expect(res.status).toBe(201);
+        return responseSchema.parse(await res.json());
+      }),
+    );
+
+    const started = Date.now();
+    await Promise.all(
+      sessions.map(async ({ id }) => {
+        const select = () =>
+          post(app, `${path}/${id}/invoice`, { chainId: sepolia.id });
+
+        const [first, second] = await Promise.all([select(), select()]);
+        expect([first.status, second.status].sort()).toEqual([200, 201]);
+
+        const invoice = checkoutInvoiceSchema.parse(await first.json());
+        expect(await second.json()).toEqual(invoice);
+
+        const expiresAt = Date.parse(invoice.expiresAt);
+        expect(expiresAt).toBeGreaterThanOrEqual(
+          started + INVOICE_EXPIRES_IN_MS,
+        );
+
+        expect(expiresAt).toBeLessThanOrEqual(
+          Date.now() + INVOICE_EXPIRES_IN_MS,
+        );
+      }),
+    );
+
+    const rows = await deps.db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.merchantId, merchantId))
+      .orderBy(asc(invoices.derivationIndex));
+
+    expect(rows.map((r) => r.derivationIndex)).toEqual([0, 1, 2, 3]);
+    expect(new Set(rows.map((r) => r.address)).size).toBe(sessions.length);
+  });
+
+  test("the chain must be enabled for the session asset", async () => {
+    const { selectChain } = await openCheckout();
+
+    const invalid = await selectChain(-1);
+    expect(invalid.status).toBe(400);
+
+    const unsupported = await selectChain(31337);
+    expect(unsupported.status).toBe(400);
+
+    expect(await unsupported.json()).toMatchObject({
+      error: { code: "unsupported_chain" },
+    });
+  });
+
   const paymentStatuses = [
     "paid",
     "underpaid",
@@ -245,6 +296,65 @@ describe("POST /api/checkout-sessions/:id/invoice", () => {
 });
 
 describe("POST /api/checkout-sessions", () => {
+  test.each([
+    ["merchantOrderId", ""],
+    ["merchantOrderId", "a".repeat(129)],
+    ["assetCode", "UNKNOWN"],
+    ["amount", (maxUint256 + 1n).toString()],
+    ["amount", "-1"],
+    ["amount", "1.5"],
+    ["metadata", "a string"],
+    ["metadata", { note: "a".repeat(4096) }],
+  ] as const)("validates %s", async (field, value) => {
+    const { apiKey } = await createMerchant(app, deps);
+
+    const res = await post(
+      app,
+      path,
+      { ...validBody(), [field]: value },
+      apiKey,
+    );
+
+    expect(res.status).toBe(400);
+
+    const { error } = HttpErrorResponseSchema.parse(await res.json());
+    expect(error.issues).toContainEqual(
+      expect.objectContaining({ path: field }),
+    );
+  });
+
+  test("requires an active merchant key before validating the body", async () => {
+    const { merchantId, apiKey } = await createMerchant(app, deps);
+
+    const rotated = await post(
+      app,
+      `/api/merchants/${merchantId}/rotate`,
+      undefined,
+      deps.adminToken,
+    );
+
+    expect(rotated.status).toBe(200);
+
+    const active = RotateMerchantResponse.parse(await rotated.json()).apiKey;
+
+    for (const token of [
+      undefined,
+      "malformed",
+      `sk_live_${"a".repeat(16)}_${"b".repeat(64)}`,
+      active.slice(0, -64) + "0".repeat(64),
+      apiKey,
+    ]) {
+      const res = await post(app, path, {}, token);
+
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({
+        error: { code: "unauthorized" },
+      });
+    }
+
+    expect((await post(app, path, validBody(), active)).status).toBe(201);
+  });
+
   test("concurrent requests for the same order return 201 and 409", async () => {
     const { apiKey } = await createMerchant(app, deps);
     const body = validBody();

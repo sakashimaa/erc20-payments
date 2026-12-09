@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { truncateAll } from "../helpers/db";
 import {
+  insertCheckoutSession,
   insertInvoice,
   insertMerchant,
   insertTransfer,
@@ -27,25 +28,16 @@ test("two chains confirm two invoices but emit one checkout_session.paid event",
   const merchant = await insertMerchant();
   const { db } = createWatcherDeps();
 
-  const [session] = await db
-    .insert(checkoutSessions)
-    .values({
-      merchantId: merchant.id,
-      merchantOrderId: "order-two-chains",
-      assetCode: "USDC",
-      amount,
-      expiresAt: new Date(Date.now() + 15 * 60_000),
-    })
-    .returning();
-  if (!session) throw new Error("failed to create checkout session");
+  const session = await insertCheckoutSession(merchant.id, {
+    merchantOrderId: "order-two-chains",
+    amount,
+  });
 
   const seedPayment = async (chainId: number, blockHash: Hex) => {
     const invoice = await insertInvoice({
       checkoutSessionId: session.id,
       merchantId: merchant.id,
-      merchantOrderId: session.merchantOrderId,
       chainId,
-      amount,
       status: "detected",
     });
 
@@ -147,7 +139,16 @@ test("two chains confirm two invoices but emit one checkout_session.paid event",
     .from(webhookEvents)
     .where(inArray(webhookEvents.invoiceId, invoiceIds));
 
-  expect(events.filter((event) => event.type === "paid")).toHaveLength(2);
+  const invoiceEvents = events.filter((event) => event.type === "paid");
+  expect(invoiceEvents).toHaveLength(2);
+
+  for (const event of invoiceEvents) {
+    expect(event.merchantId).toBe(merchant.id);
+    expect(event.payload).toMatchObject({
+      merchantOrderId: session.merchantOrderId,
+      amount,
+    });
+  }
 
   const checkoutEvents = events.filter(
     (event) => event.type === "checkout_session.paid",

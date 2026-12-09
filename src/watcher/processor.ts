@@ -14,7 +14,7 @@ import {
   type Invoice,
 } from "../db/schema";
 import { and, eq, isNull, lte, sql } from "drizzle-orm";
-import { makeInvoiceWebhook } from "./webhook-event";
+import { invoiceWebhookFields, makeInvoiceWebhook } from "./webhook-event";
 
 const transferEvent = parseAbiItem(
   "event Transfer(address indexed from, address indexed to, uint256 value)",
@@ -138,13 +138,15 @@ const confirmChainTransfers = async (
           const [reverted] = await tx
             .update(invoices)
             .set({ status: "pending" })
+            .from(checkoutSessions)
             .where(
               and(
+                eq(invoices.checkoutSessionId, checkoutSessions.id),
                 eq(invoices.id, transfer.invoiceId),
                 eq(invoices.status, "detected"),
               ),
             )
-            .returning();
+            .returning(invoiceWebhookFields);
 
           if (reverted)
             await tx
@@ -163,14 +165,26 @@ const confirmChainTransfers = async (
       if (!confirmed) return;
 
       const [inv] = await tx
-        .select()
+        .select({
+          id: invoices.id,
+          paidAt: invoices.paidAt,
+          amountReceived: invoices.amountReceived,
+          order: {
+            amount: checkoutSessions.amount,
+            merchantOrderId: checkoutSessions.merchantOrderId,
+          },
+        })
         .from(invoices)
+        .innerJoin(
+          checkoutSessions,
+          eq(checkoutSessions.id, invoices.checkoutSessionId),
+        )
         .where(eq(invoices.id, confirmed.invoiceId))
-        .for("update");
+        .for("update", { of: invoices });
       if (!inv) return;
 
       const newReceived = BigInt(inv.amountReceived) + BigInt(confirmed.amount);
-      const expected = BigInt(inv.amount);
+      const expected = BigInt(inv.order.amount);
 
       const nextStatus =
         newReceived < expected
@@ -195,9 +209,9 @@ const confirmChainTransfers = async (
 
       await tx
         .insert(webhookEvents)
-        .values(makeInvoiceWebhook(updated, confirmed));
+        .values(makeInvoiceWebhook({ ...updated, ...inv.order }, confirmed));
 
-      if (isFinalPaid && updated.checkoutSessionId && updated.paidAt) {
+      if (isFinalPaid && updated.paidAt) {
         const [paidSession] = await tx
           .update(checkoutSessions)
           .set({ paidAt: updated.paidAt })
@@ -320,8 +334,15 @@ const scanChainLogs = async (
         const [detected] = await tx
           .update(invoices)
           .set({ status: "detected" })
-          .where(and(eq(invoices.id, inv.id), eq(invoices.status, "pending")))
-          .returning();
+          .from(checkoutSessions)
+          .where(
+            and(
+              eq(invoices.checkoutSessionId, checkoutSessions.id),
+              eq(invoices.id, inv.id),
+              eq(invoices.status, "pending"),
+            ),
+          )
+          .returning(invoiceWebhookFields);
 
         if (detected)
           await tx

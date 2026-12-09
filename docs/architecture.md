@@ -18,7 +18,7 @@ This document records the core invariants and design decisions behind `erc20-pay
 
 ## 2. Atomic Derivation Index Allocation & Rollback
 
-When creating an invoice (`POST /api/invoices`), reserving the next index and inserting the invoice happen inside a **single PostgreSQL transaction**:
+When creating an invoice (`POST /api/checkout-sessions/:id/invoice`), reserving the next index and inserting the invoice happen inside a **single PostgreSQL transaction**:
 
 1. `UPDATE merchants SET next_derivation_index = next_derivation_index + 1 WHERE id = $1 RETURNING xpub_enc, next_derivation_index - 1 AS derivation_index`
 2. Decrypt `xpub`, derive `invoiceAddress` at `derivation_index`.
@@ -26,7 +26,7 @@ When creating an invoice (`POST /api/invoices`), reserving the next index and in
 
 **Why:**
 - **Concurrency safety:** The `UPDATE` acquires a row-level lock on the merchant row, serializing concurrent invoice creations for the same merchant without application-level locks.
-- **No index gaps on conflicts:** If `INSERT` fails with unique violation `23505` on `(merchant_id, merchant_order_id)` (`409 merchant_order_registered`), the entire transaction rolls back — including the `next_derivation_index` increment. Avoiding gaps matters for HD wallet recovery (BIP-44 gap limit).
+- The transaction locks the checkout session before checking for an existing invoice on the selected chain. A repeat request reuses the address. An insert failure rolls back the derivation index increment.
 
 ---
 
@@ -52,7 +52,7 @@ Each merchant must have a unique `xpub`, enforced by `merchants_xpub_fingerprint
 ## 5. Authentication & Secret Rotation
 
 - **Admin routes (`/api/merchants`, `/api/merchants/:merchantId/rotate`):** Authenticated via `Authorization: Bearer <ADMIN_TOKEN>` using `safeEqual` (timing-safe comparison of SHA-256 digests to avoid length/byte timing leaks).
-- **Merchant routes (`/api/invoices`):** Authenticated via API keys formatted as `sk_live_<16-hex-prefix>_<64-hex-secret>`:
+- **Checkout creation (`POST /api/checkout-sessions`):** Authenticated via API keys formatted as `sk_live_<16-hex-prefix>_<64-hex-secret>`:
   - Active key is looked up by unique indexed `prefix` with `revoked_at IS NULL`.
   - Full token is verified against the stored SHA-256 `key_hash` using `crypto.timingSafeEqual`.
   - `api_keys.last_used_at` is updated **only after** `verifyApiKey` succeeds, so failed attempts with a valid prefix do not overwrite usage timestamps.
@@ -64,8 +64,8 @@ Each merchant must have a unique `xpub`, enforced by `merchants_xpub_fingerprint
 ## 6. Amounts, Addresses & Request Limits
 
 - **Amounts:** Passed as positive integer strings in the token's smallest unit (`1 .. maxUint256`, no leading zeros) and stored in PostgreSQL as `numeric(78, 0)`. Floating-point numbers are never used for money.
-- **Token addresses:** Validated with `viem`'s `isAddress` (enforcing EIP-55 checksum when mixed-case), explicitly rejecting `0x0000000000000000000000000000000000000000`, and normalized to lowercase before storage.
-- **Payload limits:** `/api/*` enforces a `32 KB` HTTP body limit (`413 payload_too_large`). Invoice `metadata` JSONB is additionally capped at `4 KB` (UTF-8 bytes) at validation time.
+- The server selects the ERC-20 contract from the asset registry for the requested chain and stores its address in lowercase.
+- **Payload limits:** `/api/*` enforces a `32 KB` HTTP body limit (`413 payload_too_large`). Checkout session `metadata` JSONB is additionally capped at `4 KB` (UTF-8 bytes) at validation time.
 - **Webhook URLs:** Require `https://` by default; `http://` is only permitted when `allowInsecureWebhooks` is enabled (development / tests).
 
 ---
@@ -84,8 +84,10 @@ Each merchant must have a unique `xpub`, enforced by `merchants_xpub_fingerprint
 The schema (`src/db/schema.ts`) already enforces the invariants needed for the full payment pipeline:
 
 - `merchants_xpub_fingerprint_key` — one merchant per HD keypair.
-- `idx_invoices_merchant_id_merchant_order_id` — unique order ID per merchant (different merchants may reuse the same `merchantOrderId`).
+- `idx_checkout_sessions_merchant_order` — unique order ID per merchant (different merchants may reuse the same `merchantOrderId`).
 - `idx_invoices_merchant_id_derivation_index` — unique derivation index per merchant.
+- `fk_invoices_checkout_session_merchant` — each invoice belongs to a checkout session of the same merchant.
+- `idx_invoices_checkout_session` — one invoice per session and chain.
 - `idx_invoices_chain_id_address` — unique deposit address per chain.
 - `idx_transfers_chain_id_tx_hash_log_index` — idempotent ingestion of ERC-20 `Transfer` logs.
 

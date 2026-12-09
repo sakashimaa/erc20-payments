@@ -9,13 +9,7 @@ import { INVOICE_EXPIRES_IN_MS } from "../config/invoice";
 
 type CreateInvoiceInput = Pick<
   InsertInvoice,
-  | "merchantId"
-  | "merchantOrderId"
-  | "chainId"
-  | "tokenAddress"
-  | "amount"
-  | "metadata"
-  | "checkoutSessionId"
+  "merchantId" | "chainId" | "tokenAddress" | "checkoutSessionId"
 >;
 
 export const createInvoiceTx = async (
