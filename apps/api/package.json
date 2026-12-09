@@ -1,6 +1,5 @@
 {
-  "name": "erc20-payments",
-  "module": "index.ts",
+  "name": "@erc20/api",
   "type": "module",
   "private": true,
   "scripts": {
@@ -10,11 +9,6 @@
     "db:studio": "drizzle-kit studio",
     "test:unit": "bun test src",
     "test:integration": "bun test tests --env-file=.env.test --preload ./tests/setup.ts",
-    "test:infra": "docker compose up -d --wait",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "cli:xpub": "bun src/cli/export-xpub.ts",
     "cli:build": "bun build src/cli/export-xpub.ts --compile --outfile dist/export-xpub",
@@ -22,17 +16,10 @@
     "webhook": "bun src/webhooks/index.ts"
   },
   "devDependencies": {
+    "@noble/hashes": "^2.4.0",
     "@uniswap/v2-core": "1.0.1",
-    "@eslint/js": "^10.0.1",
-    "@types/bun": "^1.4.4",
-    "@typescript/native": "npm:typescript@^7.0.2",
     "drizzle-kit": "^0.31.11",
-    "eslint": "^10.14.0",
-    "eslint-config-prettier": "^10.1.8",
-    "pino-pretty": "^13.2.0",
-    "prettier": "^3.9.10",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.72.1"
+    "pino-pretty": "^13.2.0"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",
