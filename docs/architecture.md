@@ -7,8 +7,8 @@ This document records the core invariants and design decisions behind `erc20-pay
 ## 1. Non-Custodial HD Address Derivation
 
 - **Derivation path:** `m/44'/60'/{account}'/0/{index}`.
-- **Why depth 4 (`.../0`):** Merchants export and register only the external-chain `xpub` (depth 4) using the offline CLI (`src/cli/export-xpub.ts`). The server derives child public keys non-hardened (`0 <= index < 2^31`) and converts them to Ethereum addresses. Private keys never touch the server.
-- **Registration validation (`src/lib/xpub.ts`):**
+- **Why depth 4 (`.../0`):** Merchants export and register only the external-chain `xpub` (depth 4) using the offline CLI (`apps/api/src/cli/export-xpub.ts`). The server derives child public keys non-hardened (`0 <= index < 2^31`) and converts them to Ethereum addresses. Private keys never touch the server.
+- **Registration validation (`apps/api/src/lib/xpub.ts`):**
   - Rejects malformed extended keys (`invalid_format`).
   - Rejects private extended keys (`xprv`, `private_key`) and avoids leaking raw key material in error messages or causes.
   - Enforces `depth === 4` (`wrong_depth`) so an account-level `xpub` (`m/44'/60'/0'`) cannot be registered by mistake and silently derive unreachable addresses.
@@ -32,7 +32,7 @@ When creating an invoice (`POST /api/checkout-sessions/:id/invoice`), reserving 
 
 ## 3. Encryption at Rest (AES-256-GCM + AAD + Versioning)
 
-Sensitive merchant data (`merchants.xpub_enc` and `merchants.webhook_secret_enc`) is encrypted with AES-256-GCM (`src/lib/crypto.ts`).
+Sensitive merchant data (`merchants.xpub_enc` and `merchants.webhook_secret_enc`) is encrypted with AES-256-GCM (`apps/api/src/lib/crypto.ts`).
 
 - **Storage format (`bytea`):** `iv (12 bytes) || ciphertext || auth tag (16 bytes)`.
 - **Additional Authenticated Data (AAD):** `aadFor(merchantId, purpose)` encodes `"${merchantId}:${purpose}"` where `purpose` is `"xpub"` or `"webhook_secret"`. Binding the ciphertext to both the merchant ID and field purpose prevents swapping encrypted blobs across merchants or columns in the database.
@@ -74,14 +74,14 @@ Each merchant must have a unique `xpub`, enforced by `merchants_xpub_fingerprint
 
 `createApp(deps: AppDeps)` wires all runtime dependencies (`db`, `logger`, `cipher`, `fingerprinter`, `allowInsecureWebhooks`, `adminToken`, `supportedChainIds`) into routes, middlewares, and Zod schemas.
 
-- Modules under `src/api/` never import `src/config/api-env.ts` directly.
+- Modules under `apps/api/src/api/` never import `apps/api/src/config/api-env.ts` directly.
 - Integration tests run the real Hono app against a real PostgreSQL test database with controlled `AppDeps`, without relying on production environment variables.
 
 ---
 
 ## 8. Key Database Invariants & Planned Components
 
-The schema (`src/db/schema.ts`) already enforces the invariants needed for the full payment pipeline:
+The schema (`apps/api/src/db/schema.ts`) already enforces the invariants needed for the full payment pipeline:
 
 - `merchants_xpub_fingerprint_key` — one merchant per HD keypair.
 - `idx_checkout_sessions_merchant_order` — unique order ID per merchant (different merchants may reuse the same `merchantOrderId`).

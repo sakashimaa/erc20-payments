@@ -2,7 +2,7 @@
 
 ## Core Security Property: Non-Custodial Design
 
-`erc20-payments` never generates, receives, or stores private keys. Merchants export only a BIP-44 external-chain `xpub` (`m/44'/60'/<account>'/0`) using the offline CLI (`src/cli/export-xpub.ts`). Even a full compromise of the API server and PostgreSQL database **cannot** be used to spend or sweep merchant funds.
+`erc20-payments` never generates, receives, or stores private keys. Merchants export only a BIP-44 external-chain `xpub` (`m/44'/60'/<account>'/0`) using the offline CLI (`apps/api/src/cli/export-xpub.ts`). Even a full compromise of the API server and PostgreSQL database **cannot** be used to spend or sweep merchant funds.
 
 ---
 
@@ -21,7 +21,7 @@
 
 ## Cryptographic & API Controls
 
-- **Authenticated encryption (`src/lib/crypto.ts`):** AES-256-GCM with random 12-byte IV per encryption and `AAD = "${merchantId}:${purpose}"`. Ciphertext cannot be transplanted between merchants or between `xpub_enc` and `webhook_secret_enc`.
+- **Authenticated encryption (`apps/api/src/lib/crypto.ts`):** AES-256-GCM with random 12-byte IV per encryption and `AAD = "${merchantId}:${purpose}"`. Ciphertext cannot be transplanted between merchants or between `xpub_enc` and `webhook_secret_enc`.
 - **Constant-time secret comparison:** Both `ADMIN_TOKEN` (`safeEqual`) and merchant API keys (`verifyApiKey`) use `crypto.timingSafeEqual` over fixed-length SHA-256 digests.
 - **Auth before validation:** `requireApiKey` and `requireAdmin` run before JSON body validation, preventing unauthenticated callers from probing validation logic.
 - **No timestamp pollution on failed auth:** `api_keys.last_used_at` is updated only after `verifyApiKey` succeeds.
