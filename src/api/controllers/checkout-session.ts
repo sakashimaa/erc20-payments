@@ -10,11 +10,68 @@ import {
 import { checkoutSessions, invoices } from "../../db/schema";
 import { CHECKOUT_SESSION_EXPIRES_IN_MS } from "../../config/checkout-session";
 import { isUniqueViolation } from "../../lib/db-errors";
-import { HttpError } from "../utils/http-error";
+import { HttpError, NotFoundError } from "../utils/http-error";
 import { eq } from "drizzle-orm";
 import { createInvoiceTx } from "../../lib/invoice";
 
 const factory = createFactory();
+
+export const getCheckoutSession = (deps: AppDeps) =>
+  factory.createHandlers(
+    validateParams(checkoutSessionParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+
+      const rows = await deps.db
+        .select({
+          session: {
+            id: checkoutSessions.id,
+            assetCode: checkoutSessions.assetCode,
+            amount: checkoutSessions.amount,
+            expiresAt: checkoutSessions.expiresAt,
+            paidAt: checkoutSessions.paidAt,
+          },
+          invoice: {
+            id: invoices.id,
+            chainId: invoices.chainId,
+            tokenAddress: invoices.tokenAddress,
+            address: invoices.address,
+            amount: invoices.amount,
+            amountReceived: invoices.amountReceived,
+            status: invoices.status,
+            expiresAt: invoices.expiresAt,
+            paidAt: invoices.paidAt,
+          },
+        })
+        .from(checkoutSessions)
+        .leftJoin(invoices, eq(invoices.checkoutSessionId, checkoutSessions.id))
+        .where(eq(checkoutSessions.id, id))
+        .orderBy(invoices.createdAt, invoices.id);
+
+      const first = rows[0];
+      if (!first) throw new NotFoundError(`checkout session ${id} not found`);
+
+      const { session } = first;
+      const asset = deps.assets.get(session.assetCode);
+      const supportedChainIds = asset
+        ? [...asset.contracts.keys()].filter((chainId) =>
+            deps.supportedChainIds.has(chainId),
+          )
+        : [];
+
+      return c.json(
+        {
+          session: {
+            ...session,
+            decimals: asset?.decimals ?? null,
+            supportedChainIds,
+          },
+          invoices: rows.flatMap(({ invoice }) => (invoice ? [invoice] : [])),
+        },
+        200,
+      );
+    },
+  );
 
 export const createCheckoutInvoice = (deps: AppDeps) =>
   factory.createHandlers(
