@@ -41,10 +41,10 @@ const checkoutInvoiceSchema = CreateInvoiceResponse.extend({
   ]),
 });
 
-const openCheckout = async () => {
+const openCheckout = async (metadata?: Record<string, string>) => {
   const { merchantId, apiKey } = await createMerchant(app, deps);
 
-  const body = validBody();
+  const body = { ...validBody(), metadata };
   const res = await post(app, path, body, apiKey);
   expect(res.status).toBe(201);
 
@@ -56,6 +56,75 @@ const openCheckout = async () => {
 };
 
 beforeEach(async () => await truncateAll());
+
+describe("GET /api/checkout-sessions/:id", () => {
+  test("a new session lists the supported USDC chains and has no invoices", async () => {
+    const { session, body } = await openCheckout();
+
+    const res = await app.request(`${path}/${session.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      session: {
+        id: session.id,
+        assetCode: body.assetCode,
+        amount: body.amount,
+        expiresAt: session.expiresAt,
+        paidAt: null,
+        decimals: 6,
+        supportedChainIds: [sepolia.id, baseSepolia.id],
+      },
+      invoices: [],
+    });
+  });
+
+  test("a paid session with private metadata returns only public session and invoice fields", async () => {
+    const { session, body, selectChain } = await openCheckout({
+      internalOrderNote: "merchant only",
+    });
+    const issued = await selectChain(sepolia.id);
+    expect(issued.status).toBe(201);
+    const invoice = checkoutInvoiceSchema.parse(await issued.json());
+
+    const paidAt = new Date();
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(invoices)
+        .set({ status: "paid", amountReceived: body.amount, paidAt })
+        .where(eq(invoices.id, invoice.id));
+      await tx
+        .update(checkoutSessions)
+        .set({ paidAt })
+        .where(eq(checkoutSessions.id, session.id));
+    });
+
+    const res = await app.request(`${path}/${session.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      session: {
+        id: session.id,
+        assetCode: body.assetCode,
+        amount: body.amount,
+        expiresAt: session.expiresAt,
+        paidAt: paidAt.toISOString(),
+        decimals: 6,
+        supportedChainIds: [sepolia.id, baseSepolia.id],
+      },
+      invoices: [
+        {
+          id: invoice.id,
+          chainId: sepolia.id,
+          tokenAddress: invoice.tokenAddress,
+          address: invoice.address,
+          amount: body.amount,
+          amountReceived: body.amount,
+          status: "paid",
+          expiresAt: invoice.expiresAt,
+          paidAt: paidAt.toISOString(),
+        },
+      ],
+    });
+  });
+});
 
 describe("POST /api/checkout-sessions/:id/invoice", () => {
   test("Sepolia -> Base Sepolia -> Sepolia returns the original invoice", async () => {
