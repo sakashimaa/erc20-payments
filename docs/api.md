@@ -7,7 +7,8 @@ All `/api/*` endpoints accept and return JSON (`Content-Type: application/json`)
 | Scope | Header |
 | --- | --- |
 | Admin (`/api/merchants/*`) | `Authorization: Bearer <ADMIN_TOKEN>` |
-| Merchant (`/api/invoices/*`) | `Authorization: Bearer sk_live_<prefix>_<secret>` |
+| Merchant (`POST /api/checkout-sessions`) | `Authorization: Bearer sk_live_<prefix>_<secret>` |
+| Checkout lookup and invoice selection | None (session UUID in the URL) |
 | Health (`/health`) | None |
 
 ## Error Format
@@ -105,43 +106,37 @@ Atomically rotates a merchant's webhook secret and API key. All previously activ
 
 ---
 
-### `POST /api/invoices`
+### `POST /api/checkout-sessions`
 
-Creates a new payment invoice and derives a fresh deposit address for the authenticated merchant. Invoices expire **1 hour** after creation.
+The merchant sends its API key and the order details. The session accepts a chain selection for 15 minutes.
 
-- **Auth:** Merchant API key (`sk_live_...`)
-
-**Request body:**
 ```json
 {
   "merchantOrderId": "order-12345",
-  "chainId": 11155111,
-  "tokenAddress": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+  "assetCode": "USDC",
   "amount": "1000000",
-  "metadata": {
-    "customerId": "cust_42"
-  }
+  "metadata": { "customerId": "cust_42" }
 }
 ```
 
 | Field | Rules |
 | --- | --- |
-| `merchantOrderId` | String, trimmed, 1–128 chars; unique per merchant |
-| `chainId` | Integer present in `SUPPORTED_CHAIN_IDS` |
-| `tokenAddress` | Valid EVM address (strict EIP-55 if mixed-case); `0x0000...0000` rejected; stored lowercased |
-| `amount` | Positive integer string in token's smallest unit (`1 .. 2^256 - 1`, no leading zeros) |
-| `metadata` | Optional JSON object, max `4096` UTF-8 bytes serialized |
+| `merchantOrderId` | Trimmed string of 1–128 characters, unique per merchant |
+| `assetCode` | Asset with a configured ERC-20 contract on an enabled chain |
+| `amount` | Positive integer string in the asset's smallest unit, up to `2^256 - 1` |
+| `metadata` | Optional JSON object, up to 4096 UTF-8 bytes serialized |
 
-**Response `201 Created`:**
-```json
-{
-  "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-  "address": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-  "expiresAt": "2026-11-23T10:00:00.000Z"
-}
-```
+A successful request returns `201` with `id` and `expiresAt`. Reusing the order ID returns `409 merchant_order_registered`.
 
-**Errors:** `400` (`validation_error`), `401` (`unauthorized`), `409` (`merchant_order_registered`), `413` (`payload_too_large`).
+### `POST /api/checkout-sessions/:id/invoice`
+
+Send `{"chainId": 11155111}` to select a network. A new invoice returns `201` with `id`, `chainId`, `tokenAddress`, `address`, `amount`, `status` and `expiresAt`. Its payment window is one hour from issuance. Selecting the same chain again returns the existing invoice with `200`.
+
+Payment activity on another chain can return `409 checkout_payment_started`. Issuing a new invoice for an expired session returns `410 checkout_session_expired`. An unavailable chain returns `400 unsupported_chain`.
+
+### `GET /api/checkout-sessions/:id`
+
+Returns the public session details, supported chain IDs and issued invoices. Merchant order IDs and metadata are private.
 
 ---
 

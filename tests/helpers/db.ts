@@ -3,6 +3,7 @@ import { db } from "../../src/db";
 import {
   apiKeys,
   chainCursors,
+  checkoutSessions,
   invoices,
   merchants,
   transfers,
@@ -11,5 +12,5 @@ import {
 
 export const truncateAll = () =>
   db.execute(
-    sql`TRUNCATE ${merchants}, ${apiKeys}, ${invoices}, ${transfers}, ${webhookEvents}, ${chainCursors} CASCADE`,
+    sql`TRUNCATE ${merchants}, ${apiKeys}, ${checkoutSessions}, ${invoices}, ${transfers}, ${webhookEvents}, ${chainCursors} CASCADE`,
   );

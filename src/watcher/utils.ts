@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import {
   chainCursors,
+  checkoutSessions,
   invoices,
   webhookEvents,
   type InsertCursor,
@@ -9,7 +10,7 @@ import type { DB, Tx } from "../db";
 import type { WatcherDeps } from "./processor";
 import type { ChainConfig } from "./config";
 import { EXPIRY_GRACE_MS, INVOICE_EXPIRES_IN_MS } from "../config/invoice";
-import { makeInvoiceWebhook } from "./webhook-event";
+import { invoiceWebhookFields, makeInvoiceWebhook } from "./webhook-event";
 
 const LATE_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const BACKFILL_MS = INVOICE_EXPIRES_IN_MS + EXPIRY_GRACE_MS;
@@ -36,8 +37,14 @@ export const expireInvoices = async ({ db }: WatcherDeps) =>
       .with(batch)
       .update(invoices)
       .set({ status: "expired" })
-      .where(inArray(invoices.id, tx.select({ id: batch.id }).from(batch)))
-      .returning();
+      .from(checkoutSessions)
+      .where(
+        and(
+          eq(invoices.checkoutSessionId, checkoutSessions.id),
+          inArray(invoices.id, tx.select({ id: batch.id }).from(batch)),
+        ),
+      )
+      .returning(invoiceWebhookFields);
 
     if (expired.length > 0)
       await tx

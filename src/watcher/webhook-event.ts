@@ -1,7 +1,21 @@
-import type { InsertWebhookEvent, Invoice, Transfer } from "../db/schema";
+import { getTableColumns } from "drizzle-orm";
+import {
+  checkoutSessions,
+  invoices,
+  type InsertWebhookEvent,
+  type Invoice,
+  type Transfer,
+} from "../db/schema";
+
+export const invoiceWebhookFields = {
+  ...getTableColumns(invoices),
+  merchantOrderId: checkoutSessions.merchantOrderId,
+  amount: checkoutSessions.amount,
+};
 
 export const makeInvoiceWebhook = (
-  invoice: Invoice,
+  invoice: Invoice &
+    Pick<typeof checkoutSessions.$inferSelect, "merchantOrderId" | "amount">,
   transfer: Transfer | null,
 ): InsertWebhookEvent => ({
   merchantId: invoice.merchantId,

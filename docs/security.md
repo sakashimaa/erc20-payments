@@ -10,10 +10,10 @@
 
 | Compromised Asset | Blast Radius | Mitigations in Place |
 | --- | --- | --- |
-| **PostgreSQL database dump** | Exposes invoice metadata, deposit addresses, and encrypted blobs. Cannot spend funds, recover plaintext `xpub`/`webhookSecret`, or authenticate as merchants. | `xpub` and `webhookSecret` are AES-256-GCM encrypted with per-merchant AAD; API keys are stored only as SHA-256 hashes; `xpub_fingerprint` is keyed HMAC-SHA256. |
+| **PostgreSQL database dump** | Exposes checkout session metadata, deposit addresses, and encrypted blobs. Cannot spend funds, recover plaintext `xpub`/`webhookSecret`, or authenticate as merchants. | `xpub` and `webhookSecret` are AES-256-GCM encrypted with per-merchant AAD; API keys are stored only as SHA-256 hashes; `xpub_fingerprint` is keyed HMAC-SHA256. |
 | **`DATA_ENC_KEY`** | Alone: no impact. Combined with DB access: exposes merchant `xpub` (address privacy) and `webhookSecret` (ability to forge webhooks). Still cannot spend funds. | Separate key from `XPUB_FINGERPRINT_KEY` and `ADMIN_TOKEN`; `*_enc_version` columns support key rotation. |
 | **`ADMIN_TOKEN`** | Can register new merchants and rotate existing merchants' API keys / webhook secrets (causing denial of service or webhook spoofing). Cannot spend funds. | Minimum 32-char requirement in env validation; timing-safe comparison (`safeEqual`); keep restricted to internal admin network/CI. |
-| **Merchant `apiKey`** | Can create invoices for that merchant (potentially exhausting derivation indices / triggering gap-limit issues). Cannot access other merchants or spend funds. | Immediate revocation via `POST /api/merchants/:merchantId/rotate`; per-merchant isolation via `c.var.merchantId`; `last_used_at` tracks key activity. |
+| **Merchant `apiKey`** | Can open checkout sessions for that merchant and request invoice addresses (potentially exhausting derivation indices / triggering gap-limit issues). Cannot access other merchants or spend funds. | Immediate revocation via `POST /api/merchants/:merchantId/rotate`; per-merchant isolation via `c.var.merchantId`; `last_used_at` tracks key activity. |
 | **Merchant `webhookSecret`** | Attacker can forge payment webhook notifications to the merchant's backend. | Immediate rotation via `POST /api/merchants/:merchantId/rotate`; `https://`-only webhook URLs in production. |
 | **Accidental `xprv` upload** | Merchant mistakenly sends private extended key during onboarding. | Explicitly rejected with `400 xpub_private_key`; validation errors never include the raw key in `message`, `stack`, or `cause`. |
 
@@ -28,8 +28,8 @@
 - **No secret caching:** `/api/merchants/*` responses set `Cache-Control: no-store`.
 - **Input hardening:**
   - `32 KB` HTTP body limit on `/api/*` (`413 payload_too_large`).
-  - `4 KB` UTF-8 limit on invoice `metadata` JSONB.
-  - Strict EIP-55 checksum validation for mixed-case addresses and explicit rejection of `0x0000000000000000000000000000000000000000`.
+  - `4 KB` UTF-8 limit on checkout session `metadata` JSONB.
+  - Checkout invoice token addresses come from the configured asset registry.
   - `https://` required for `webhookUrl` unless `NODE_ENV=development` (`allowInsecureWebhooks`).
 
 ---

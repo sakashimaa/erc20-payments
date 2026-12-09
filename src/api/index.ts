@@ -1,4 +1,5 @@
 import { env } from "../config/api-env";
+import { ASSETS } from "../config/assets";
 import { db } from "../db";
 import {
   createCipher,
@@ -25,6 +26,7 @@ const app = createApp({
   allowInsecureWebhooks: env.NODE_ENV === "development",
   adminToken: env.ADMIN_TOKEN,
   supportedChainIds: env.SUPPORTED_CHAIN_IDS,
+  assets: ASSETS,
 });
 
 export default {

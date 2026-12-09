@@ -1,45 +1,56 @@
-import type { Hono } from "hono";
-import type { AppDeps } from "../../src/api/app";
+import { expect } from "bun:test";
+import { foundry } from "viem/chains";
+import type { Address } from "viem";
+import { z } from "zod";
+import { createApp } from "../../src/api/app";
+import { checkoutInvoiceSchema } from "../schemas/invoice";
 import { post } from "./api";
-import { CreateInvoiceResponse } from "../schemas/invoice";
+import { createDeps } from "./deps";
+import { createMerchant } from "./merchant";
 
-export interface CreateInvoiceBody {
-  merchantOrderId: string;
-  chainId: number;
-  tokenAddress: string;
-  amount: string;
-  metadata?: unknown;
-}
+const idSchema = z.object({
+  id: z.uuid()
+})
 
-export const USDT_TOKEN = "0xdAC17F958D2ee523a2206206994597C13D831ec7";
-
-export const validInvoice = (
-  { supportedChainIds }: AppDeps,
-  overrides?: Partial<CreateInvoiceBody>,
-): CreateInvoiceBody => {
-  return {
-    merchantOrderId: crypto.randomUUID(),
-    chainId: supportedChainIds.values().next().value || 11155111,
-    tokenAddress: USDT_TOKEN,
-    amount: "1000000",
-    ...overrides,
-  };
-};
-
-export const createInvoice = async (
-  app: Hono,
-  apiKey: string,
-  deps: AppDeps,
-  overrides?: Partial<CreateInvoiceBody>,
+export const createAnvilInvoice = async (
+  tokenAddress: Address,
+  amount: bigint,
 ) => {
-  const res = await post(
+  const apiDeps = createDeps({
+    allowInsecureWebhooks: true,
+    assets: new Map([
+      [
+        "TEST",
+        { decimals: 6, contracts: new Map([[foundry.id, tokenAddress]]) },
+      ],
+    ]),
+  });
+
+  const app = createApp(apiDeps);
+  const { apiKey } = await createMerchant(app, apiDeps);
+
+  const path = "/api/checkout-sessions";
+  const checkout = await post(
     app,
-    "/api/invoices",
+    path,
     {
-      ...validInvoice(deps, overrides),
+      merchantOrderId: crypto.randomUUID(),
+      assetCode: "TEST",
+      amount: amount.toString(),
     },
     apiKey,
   );
 
-  return CreateInvoiceResponse.parse(await res.json());
+  expect(checkout.status).toBe(201);
+
+  const { id } = idSchema.parse(await checkout.json());
+  const issued = await post(app, `${path}/${id}/invoice`, {
+    chainId: foundry.id,
+  });
+
+  expect(issued.status).toBe(201);
+
+  const invoice = checkoutInvoiceSchema.parse(await issued.json());
+
+  return { apiDeps, invoice };
 };

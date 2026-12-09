@@ -5,10 +5,8 @@ import { erc20Abi, getAddress, parseAbi } from "viem";
 import { foundry } from "viem/chains";
 import { invoices, transfers } from "../../src/db/schema";
 import { truncateAll } from "../helpers/db";
-import { createDeps, createWatcherDeps } from "../helpers/deps";
-import { createApp } from "../../src/api/app";
-import { createMerchant } from "../helpers/merchant";
-import { createInvoice } from "../helpers/invoice";
+import { createWatcherDeps } from "../helpers/deps";
+import { createAnvilInvoice } from "../helpers/invoice";
 import { tickChain } from "../../src/watcher/processor";
 import { anvil, runtime } from "../fixtures/watcher";
 
@@ -39,19 +37,12 @@ const deployAnvilContract = async (amount: bigint) => {
 };
 
 test("invoice reorg watcher", async () => {
-  const apiDeps = createDeps({ allowInsecureWebhooks: true });
   const watcherDeps = createWatcherDeps();
-  const app = createApp(apiDeps);
   const amount = 1_000_000n;
 
   const { tokenAddress, payer } = await deployAnvilContract(amount);
 
-  const { apiKey } = await createMerchant(app, apiDeps);
-  const invoice = await createInvoice(app, apiKey, apiDeps, {
-    chainId: foundry.id,
-    tokenAddress,
-    amount: amount.toString(),
-  });
+  const { apiDeps, invoice } = await createAnvilInvoice(tokenAddress, amount);
 
   const readInvoice = async () =>
     (
@@ -110,19 +101,12 @@ test("invoice reorg watcher", async () => {
 }, 15_000);
 
 test("invoice happy path pending -> paid", async () => {
-  const apiDeps = createDeps({ allowInsecureWebhooks: true });
   const watcherDeps = createWatcherDeps();
-  const app = createApp(apiDeps);
   const amount = 1_000_000n;
 
   const { tokenAddress, payer } = await deployAnvilContract(amount);
 
-  const { apiKey } = await createMerchant(app, apiDeps);
-  const invoice = await createInvoice(app, apiKey, apiDeps, {
-    chainId: foundry.id,
-    tokenAddress,
-    amount: amount.toString(),
-  });
+  const { apiDeps, invoice } = await createAnvilInvoice(tokenAddress, amount);
 
   const readInvoice = async () =>
     (

@@ -29,6 +29,34 @@
       "when": 1795931116160,
       "tag": "0003_nervous_maria_hill",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796525447257,
+      "tag": "0004_rich_vanisher",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796560552779,
+      "tag": "0005_dry_next_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796648944217,
+      "tag": "0006_perpetual_miek",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796807895582,
+      "tag": "0007_checkout_invoice_fields",
+      "breakpoints": true
     }
   ]
 }
