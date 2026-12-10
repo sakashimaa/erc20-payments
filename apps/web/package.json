@@ -1,0 +1,24 @@
+{
+  "name": "@erc20/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@erc20/api": "workspace:*",
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5",
+    "hono": "^4.13.14",
+    "react": "19",
+    "react-dom": "19"
+  }
+}
