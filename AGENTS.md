@@ -11,7 +11,7 @@
 
 - Используй Bun для запуска TypeScript, установки зависимостей и тестов. Для воспроизводимой установки выполни `bun install --frozen-lockfile` в корне. Bun сам загружает файлы окружения из текущей директории, поэтому `.env` и `.env.test` бэкенда лежат в `apps/api`.
 - Из корня запускаются `bun run typecheck` (во всех воркспейсах), `bun run lint`, `bun run format:check` и `bun run test:infra`.
-- Скрипты бэкенда запускай из `apps/api` или из корня через `bun --filter @erc20/api <script>`: API запускается через `bun run dev:api`, юнит-тесты через `bun run test:unit`.
+- Скрипты бэкенда запускай из `apps/api` через `bun run <script>` или из корня через `bun run --cwd apps/api <script>`. Для `cli:xpub` из корня используй `bun run --cwd apps/api cli:xpub --json < mnemonic.txt`: `bun --filter` не передаёт stdin, из которого CLI читает мнемонику.
 - Для интеграционных тестов подними PostgreSQL через `bun run test:infra` из корня (скрипт передаёт docker compose файл `apps/api/.env`), затем выполни `bun run test:integration` в `apps/api`. Этот скрипт загружает `.env.test`. Файл `tests/setup.ts` удаляет и заново создаёт указанную тестовую БД при каждом запуске.
 
 ## Устройство проекта

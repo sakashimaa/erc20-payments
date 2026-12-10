@@ -21,7 +21,7 @@ docs/         architecture, API and security docs
 
 Run `bun install` once from the repository root: it installs dependencies for every workspace into a single root `bun.lock`. To add a dependency to an app, run `bun add <pkg>` inside its directory (or `bun add <pkg> --filter @erc20/api` from the root); shared tooling (ESLint, Prettier, TypeScript) lives in the root `package.json`.
 
-Root scripts (`lint`, `format`, `typecheck`, `test:infra`) run from the root. Backend scripts are defined in `apps/api/package.json`: run them from `apps/api`, or from the root with `bun --filter @erc20/api <script>`.
+Root scripts (`lint`, `format`, `typecheck`, `test:infra`) run from the root. Backend scripts are defined in `apps/api/package.json`: run them from `apps/api`, or from the root with `bun run --cwd apps/api <script>`.
 
 ## Quick Start
 
@@ -86,6 +86,12 @@ Derives a BIP-44 external-chain `xpub` (`m/44'/60'/<account>'/0`) and its first 
 bun run cli:xpub < mnemonic.txt
 bun run cli:xpub --account 1 --passphrase < secrets.txt
 bun run cli:xpub --json < mnemonic.txt
+```
+
+From the repository root, use `--cwd` so the CLI can read the mnemonic from stdin (`bun --filter` does not forward stdin):
+
+```bash
+bun run --cwd apps/api cli:xpub --json < mnemonic.txt
 ```
 
 Build a standalone binary (written to `apps/api/dist/export-xpub`):
