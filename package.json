@@ -13,9 +13,9 @@
     "format:check": "prettier --check .",
     "typecheck": "bun --filter '*' typecheck",
     "test:infra": "docker compose --env-file apps/api/.env up -d --wait",
-    "dev:api": "bun --filter @erc20/api dev:api",
-    "watcher": "bun --filter @erc20/api watcher",
-    "webhook": "bun --filter @erc20/api webhook"
+    "dev:api": "bun --filter @erc20/api --elide-lines=0 dev:api",
+    "watcher": "bun --filter @erc20/api --elide-lines=0 watcher",
+    "webhook": "bun --filter @erc20/api --elide-lines=0 webhook"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
