@@ -21,8 +21,7 @@ export type AppDeps = {
 };
 
 export const createApp = (deps: AppDeps) => {
-  const app = new Hono();
-  app.route("/", healthRoutes(deps));
+  const app = new Hono().route("/", healthRoutes(deps));
 
   const api = new Hono()
     .route("/merchants", merchantRoutes(deps))
@@ -44,9 +43,9 @@ export const createApp = (deps: AppDeps) => {
         ),
     }),
   );
-  app.route("/api", api);
-
   app.onError(createErrorHandler(deps.logger));
 
-  return app;
+  return app.route("/api", api);
 };
+
+export type AppType = ReturnType<typeof createApp>;

@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --color-canvas: #ebeff3;
+  --color-surface: #fff;
+  --color-inset: #e9ecef;
+  --color-ink: #172029;
+  --color-border: #bac1c7;
+  --color-action: #27292b;
+  --color-success: #137535;
+  --color-error: #a43226;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas px-2 text-ink;
+  }
+}

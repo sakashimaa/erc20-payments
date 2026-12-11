@@ -15,6 +15,7 @@ The repository is a [Bun workspaces](https://bun.sh/docs/install/workspaces) mon
 
 ```
 apps/api/     backend: HTTP API, blockchain watcher, webhook sender, xpub CLI, DB migrations
+apps/web/     React + Vite frontend with TanStack Query and a typed Hono client
 packages/     shared code (reserved, not created yet)
 docs/         architecture, API and security docs
 ```
@@ -57,6 +58,16 @@ cd apps/api && bun run db:migrate
 ```bash
 bun run dev:api
 ```
+
+5. In another terminal, start the web app from the repository root:
+
+```bash
+bun run dev:web
+```
+
+Open the local URL printed by Vite. The page requests `GET /health` and displays the HTTP status and JSON body. Vite proxies the request to `http://127.0.0.1:3000` by default. Set `API_ORIGIN` when starting Vite if your API listens elsewhere.
+
+Build with `bun run --cwd apps/web build`. When serving `apps/web/dist`, route `/health` on the same origin to the API.
 
 ## Testing & Quality Checks
 
