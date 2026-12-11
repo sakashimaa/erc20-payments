@@ -23,6 +23,8 @@ const fingerprinter = createFingerprinter(await importHmacKey(key(2)));
 export const createDeps = (overrides: Partial<AppDeps> = {}): AppDeps => ({
   db,
   logger,
+  corsAllowedOrigins: [],
+  enableHsts: false,
   cipher,
   fingerprinter,
   allowInsecureWebhooks: false,
