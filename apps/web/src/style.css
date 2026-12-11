@@ -18,3 +18,25 @@
     @apply bg-canvas px-2 text-ink;
   }
 }
+
+@layer components {
+  .checkout-card {
+    @apply mx-auto my-9 max-w-[35rem] rounded-sm border border-border bg-surface p-5;
+  }
+
+  .checkout-heading {
+    @apply mb-4 text-xl font-bold;
+  }
+
+  .network-row {
+    @apply mb-3 flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm border border-border px-4 py-3 text-left hover:bg-inset focus-visible:outline-2 disabled:cursor-default disabled:opacity-60;
+  }
+
+  .checkout-button {
+    @apply cursor-pointer rounded-sm bg-action px-4 py-2 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2;
+  }
+
+  .checkout-link {
+    @apply block border-t border-border pt-4 text-blue-700 underline underline-offset-2;
+  }
+}

@@ -12,6 +12,7 @@ import { checkoutSessionRoutes } from "./routes/checkout-session";
 import type { AssetRegistry } from "../config/assets";
 
 export type AppDeps = {
+  checkoutPublicUrl: string;
   corsAllowedOrigins: string[];
   enableHsts: boolean;
   db: DB;

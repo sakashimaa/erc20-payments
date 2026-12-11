@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const httpOrigin = z
+export const httpOrigin = z
   .string()
   .trim()
   .regex(/^https?:\/\/[^/\\@?#*\s]+\/?$/i, "expected an exact HTTP(S) origin")

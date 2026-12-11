@@ -69,7 +69,9 @@ Open the local URL printed by Vite. The page requests `GET /health` and displays
 
 Leave `CORS_ALLOWED_ORIGINS` empty in `apps/api/.env` when using the Vite proxy or serving the UI and API on the same origin. If the browser calls a separate API origin directly, list the exact frontend origins separated by commas, for example `CORS_ALLOWED_ORIGINS=https://checkout.example.com,https://dashboard.example.com`. Restart the API after editing the list. With `NODE_ENV=production`, the API sends HSTS for its own host. Serve it over HTTPS in production.
 
-Build with `bun run --cwd apps/web build`. When serving `apps/web/dist`, route `/health` on the same origin to the API.
+Set `CHECKOUT_PUBLIC_URL` in `apps/api/.env` to the public origin of the web app. It defaults to `http://127.0.0.1:5173` in development and is required in production. The API uses it to build the buyer's `checkoutUrl`.
+
+Build with `bun run --cwd apps/web build`. When serving `apps/web/dist`, proxy `/api/*` and `/health` to the API and serve `index.html` for `/checkout/*` so invoice links work on refresh.
 
 ## Testing & Quality Checks
 

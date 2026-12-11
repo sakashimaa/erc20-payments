@@ -19,6 +19,7 @@ const fingerprinter = createFingerprinter(
 );
 
 const app = createApp({
+  checkoutPublicUrl: env.CHECKOUT_PUBLIC_URL,
   db,
   logger,
   corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,

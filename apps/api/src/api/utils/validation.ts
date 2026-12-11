@@ -1,9 +1,12 @@
 import { zValidator } from "@hono/zod-validator";
 import type z from "zod";
 
-const validate = <T extends z.ZodType>(
+const validate = <
+  T extends z.ZodType,
+  Target extends "json" | "query" | "param",
+>(
   schema: T,
-  type: "json" | "query" | "param",
+  type: Target,
 ) =>
   zValidator(type, schema, (result, c) => {
     if (!result.success) {
