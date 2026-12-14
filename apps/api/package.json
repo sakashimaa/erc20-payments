@@ -2,6 +2,11 @@
   "name": "@erc20/api",
   "type": "module",
   "private": true,
+  "exports": {
+    "./app": {
+      "types": "./src/api/app.ts"
+    }
+  },
   "scripts": {
     "dev:api": "bun --hot src/api/index.ts",
     "db:migrate": "bun src/db/migrate.ts",

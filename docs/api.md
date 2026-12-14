@@ -126,7 +126,7 @@ The merchant sends its API key and the order details. The session accepts a chai
 | `amount` | Positive integer string in the asset's smallest unit, up to `2^256 - 1` |
 | `metadata` | Optional JSON object, up to 4096 UTF-8 bytes serialized |
 
-A successful request returns `201` with `id` and `expiresAt`. Reusing the order ID returns `409 merchant_order_registered`.
+A successful request returns `201` with `id`, `expiresAt` and an absolute `checkoutUrl`. Redirect the buyer to `checkoutUrl` to select a network. Keep the merchant API key on the merchant's server. Reusing the order ID returns `409 merchant_order_registered`.
 
 ### `POST /api/checkout-sessions/:id/invoice`
 

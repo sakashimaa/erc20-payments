@@ -197,7 +197,12 @@ export const createCheckoutSession = (deps: AppDeps) =>
           });
         if (!session) throw new Error("checkout session insert failed");
 
-        return c.json(session, 201);
+        const checkoutUrl = new URL(
+          `/checkout/${session.id}`,
+          deps.checkoutPublicUrl,
+        ).href;
+
+        return c.json({ ...session, checkoutUrl }, 201);
       } catch (e) {
         if (isUniqueViolation(e, "idx_checkout_sessions_merchant_order"))
           throw new HttpError(

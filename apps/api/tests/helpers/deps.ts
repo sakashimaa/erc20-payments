@@ -21,8 +21,11 @@ const cipher = createCipher(await importDataKey(key(1)), 1);
 const fingerprinter = createFingerprinter(await importHmacKey(key(2)));
 
 export const createDeps = (overrides: Partial<AppDeps> = {}): AppDeps => ({
+  checkoutPublicUrl: "https://checkout.example",
   db,
   logger,
+  corsAllowedOrigins: [],
+  enableHsts: false,
   cipher,
   fingerprinter,
   allowInsecureWebhooks: false,

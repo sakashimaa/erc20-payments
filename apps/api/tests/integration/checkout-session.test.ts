@@ -20,6 +20,7 @@ const deps = createDeps({ allowInsecureWebhooks: true });
 const app = createApp(deps);
 
 const responseSchema = z.strictObject({
+  checkoutUrl: z.url(),
   id: z.uuid(),
   expiresAt: z.iso.datetime(),
 });
@@ -392,6 +393,9 @@ describe("POST /api/checkout-sessions", () => {
       .from(checkoutSessions)
       .where(eq(checkoutSessions.id, session.id));
 
+    expect(session.checkoutUrl).toBe(
+      `${deps.checkoutPublicUrl}/checkout/${session.id}`,
+    );
     expect(row).toMatchObject({ ...body, merchantId });
     expect(row?.expiresAt.toISOString()).toBe(session.expiresAt);
 
