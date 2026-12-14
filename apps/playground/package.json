@@ -1,0 +1,21 @@
+{
+  "name": "@erc20/playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "init": "bun src/relayer.ts",
+    "chain": "anvil --hardfork prague --silent",
+    "local": "bun src/run.ts local",
+    "check": "bun src/run.ts check",
+    "sepolia": "bun src/run.ts sepolia"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.4.0",
+    "solc": "0.8.30",
+    "viem": "^2.57.13"
+  },
+  "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1"
+  }
+}
