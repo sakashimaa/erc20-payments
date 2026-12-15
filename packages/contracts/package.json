@@ -1,0 +1,16 @@
+{
+  "name": "@erc20/contracts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "compile": "bun src/compile.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.4.0",
+    "viem": "2.57.13"
+  },
+  "devDependencies": {
+    "solc": "0.8.30"
+  }
+}
